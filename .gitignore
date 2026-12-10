@@ -1,0 +1,21 @@
+# Proprietary firmware and mobile-app originals (never commit these files)
+*.bin
+*.xapk
+*.apk
+
+# Local reverse-engineering material: extracted APKs, Ghidra databases and dumps
+/re/
+/analysis/generated/
+/analysis/local/
+*.gpr
+*.rep/
+
+# macOS and IDE
+.DS_Store
+.vscode/
+.idea/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
