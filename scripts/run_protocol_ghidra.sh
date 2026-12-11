@@ -15,6 +15,5 @@ if [[ ${libdevice##*/} == "${protocol##*/}" ]]; then
   exit 2
 fi
 
-prepare_ghidra_run protocol OpenGenieProtocol
-run_headless -import "$libdevice" -import "$protocol" -postScript AuditNativeProtocol.java
-publish_ghidra_run protocol unused "$libdevice" "$protocol"
+run_ghidra_workflow protocol OpenGenieProtocol -import "$libdevice" -import "$protocol" \
+  -postScript AuditNativeProtocol.java

@@ -28,7 +28,8 @@ The original firmware image, XAPK/APK packages, extracted app files and Ghidra d
 
 - Distinguish raw observations, code-flow-confirmed findings, inferences and hardware measurements. Use `docs/analysis_method.md`.
 - Use `0x08008000` as the best-supported static image mapping (startup code, VTOR, Newlib pointers and descriptor/callback pairs agree). The physical updater target, exact hardware map and launch path remain unverified; compare addresses by raw file offset.
-- Keep analysis scripts reproducible and parameterized. Never hide output truncation or heuristic uncertainty. Use fresh Ghidra projects and retain the successful run manifest, input hash and settings. Report listing coverage separately from behavioral evidence.
+- Reuse a verified Ghidra run when the inputs, settings, tool versions and analysis scripts match. Use a fresh project for new analysis and retain the successful run manifest. Report listing coverage separately from behavioral evidence.
+- Start with the short run summary. Query generated reports by file offset, address, function, or field and read the relevant range. Keep complete logs and exports on disk. Disclose truncated output and heuristic uncertainty.
 - Document verified findings in `docs/`; keep unresolved items in `docs/open_gaps.md`.
 - Do not begin motor-driving firmware until the MCU, boot path, pin roles, motor outputs and recovery path are supported by evidence.
 - Do not flash custom firmware until the recovery gate in `docs/recovery_gate.md` passes for the actual board revision.

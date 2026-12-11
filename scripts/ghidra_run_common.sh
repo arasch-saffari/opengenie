@@ -9,9 +9,9 @@ input_file() {
   printf '%s/%s\n' "$(cd "$(dirname "$path")" && pwd)" "$(basename "$path")"
 }
 
-prepare_ghidra_run() {
-  local workflow="$1" prefix formula output_parent project_root
-  project_name="$2"
+configure_ghidra() {
+  local prefix formula
+  project_name="$1"
   if [[ ! $project_name =~ ^[[:alnum:]_][[:alnum:]_.-]*$ ]]; then
     echo "Invalid Ghidra project name: $project_name" >&2
     exit 2
@@ -36,7 +36,10 @@ prepare_ghidra_run() {
     echo "A Ghidra-compatible Java runtime (JAVA_HOME) and Python 3 are required." >&2
     exit 2
   fi
+}
 
+prepare_ghidra_run() {
+  local workflow="$1" output_parent project_root
   if [[ -n ${OPENGENIE_OUTPUT_DIR:-} ]]; then
     output_parent="$(dirname "$OPENGENIE_OUTPUT_DIR")"
     mkdir -p -- "$output_parent"
@@ -46,7 +49,7 @@ prepare_ghidra_run() {
     fi
     output_dir="$(cd "$OPENGENIE_OUTPUT_DIR" && pwd)"
   else
-    output_parent="$script_dir/../analysis/generated"
+    output_parent="$report_root"
     mkdir -p -- "$output_parent"
     output_dir="$(mktemp -d "$output_parent/$workflow.XXXXXXXX")"
     output_dir="$(cd "$output_dir" && pwd)"
@@ -59,31 +62,37 @@ prepare_ghidra_run() {
   cp -R -- "$script_dir/ghidra" "$project_dir/ghidra"
   export OPENGENIE_OUTPUT_DIR="$output_dir/.incomplete"
   mkdir -- "$OPENGENIE_OUTPUT_DIR"
-  printf 'Ghidra project: %s/%s\nRun output: %s\n' "$project_dir" "$project_name" "$output_dir"
 }
 
 run_headless() {
   local logs="$output_dir/ghidra"
+  local headless_status=0 bad_status=0
   headless_command=("$ghidra_headless" "$project_dir" "$project_name"
     -scriptPath "$project_dir/ghidra" "$@" -log "$logs.log" -scriptlog "$logs-scripts.log")
-  if ! "${headless_command[@]}" 2>&1 | tee "$logs-console.log"; then
-    echo "Headless analysis failed. Partial reports: $OPENGENIE_OUTPUT_DIR" >&2
+  if [[ ${OPENGENIE_VERBOSE:-0} == 1 ]]; then
+    "${headless_command[@]}" 2>&1 | tee "$logs-console.log" || headless_status=$?
+  else
+    "${headless_command[@]}" >"$logs-console.log" 2>&1 || headless_status=$?
+  fi
+  if [[ $headless_status != 0 ]]; then
+    printf 'Headless analysis failed (exit %s). Full log: %s\n' "$headless_status" "$logs-console.log" >&2
     exit 1
   fi
-  local bad_status=0
-  LC_ALL=C grep -En '^ERROR[[:space:]]|REPORT SCRIPT ERROR|[Aa]nalysis timed out|UnsupportedClassVersionError' \
-    "$logs-console.log" || bad_status=$?
+  LC_ALL=C grep -Enm 1 '^ERROR[[:space:]]|REPORT SCRIPT ERROR|[Aa]nalysis timed out|UnsupportedClassVersionError' \
+    "$logs-console.log" >&2 || bad_status=$?
   if [[ $bad_status != 1 ]]; then
-    echo "Ghidra reported an error or the log could not be checked. Partial reports: $OPENGENIE_OUTPUT_DIR" >&2
+    echo "Ghidra reported an error or the log could not be checked. Full log: $logs-console.log" >&2
     exit 1
   fi
 }
 
 publish_ghidra_run() {
-  local workflow="$1" base="$2" artifact
-  shift 2
-  python3 "$script_dir/finish_ghidra_run.py" "$workflow" "$base" "$OPENGENIE_OUTPUT_DIR" \
-    "$script_dir" "$@" -- "${headless_command[@]}"
+  local workflow="$1" artifact
+  if ! python3 "$script_dir/finish_ghidra_run.py" publish "$OPENGENIE_OUTPUT_DIR" \
+      "$script_dir" "$workflow" "${headless_command[@]}"; then
+    echo "Full log: $output_dir/ghidra-console.log" >&2
+    exit 1
+  fi
   for artifact in "$OPENGENIE_OUTPUT_DIR"/*; do
     if [[ ${artifact##*/} != run_manifest.json ]]; then
       mv -- "$artifact" "$output_dir/"
@@ -91,5 +100,26 @@ publish_ghidra_run() {
   done
   mv -- "$OPENGENIE_OUTPUT_DIR/run_manifest.json" "$output_dir/"
   rmdir -- "$OPENGENIE_OUTPUT_DIR"
-  printf 'Verified reports: %s\n' "$output_dir"
+}
+
+run_ghidra_workflow() {
+  local workflow="$1" name="$2" previous_run
+  local report_root="$script_dir/../analysis/generated"
+  shift 2
+  configure_ghidra "$name"
+  if [[ -z ${OPENGENIE_OUTPUT_DIR:-} && ${OPENGENIE_FRESH:-0} != 1 ]]; then
+    previous_run="$(python3 "$script_dir/finish_ghidra_run.py" find "$report_root" \
+      "$script_dir" "$workflow" "$ghidra_headless" "$@")"
+    if [[ -n $previous_run ]]; then
+      if [[ ${OPENGENIE_VERBOSE:-0} == 1 ]]; then
+        cat "$previous_run/ghidra-console.log"
+      fi
+      python3 "$script_dir/finish_ghidra_run.py" summary "$previous_run" Reused
+      return
+    fi
+  fi
+  prepare_ghidra_run "$workflow"
+  run_headless "$@"
+  publish_ghidra_run "$workflow"
+  python3 "$script_dir/finish_ghidra_run.py" summary "$output_dir" Completed
 }

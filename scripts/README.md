@@ -45,11 +45,21 @@ scripts/run_protocol_ghidra.sh re/arm64_libs/lib/arm64-v8a/libdevice.so re/arm64
 
 The full firmware runner expects the recorded v2.8.4 image at `0x08008000` because its classifiers encode byte and reference evidence for that image. Use `scripts/run_ghidra.sh --listing-only IMAGE BASE` for fresh automatic listings, other builds or competing bases. Both firmware modes use `ARM:LE:32:Cortex` with Thumb mode set before auto-analysis. The exact MCU and flash map are still open.
 
-Each invocation creates a fresh project (with a copy of the Java scripts it can run) under `analysis/local/`. Set `GHIDRA_HEADLESS` and `JAVA_HOME` to select tools, `OPENGENIE_PROJECT_ROOT` to change the project parent, or `OPENGENIE_OUTPUT_DIR` to choose a new report directory. Existing report directories are preserved. For direct Java script invocations, `OPENGENIE_OUTPUT_DIR` still names the destination path as before.
+Both launchers print a short summary and the report and log paths. The complete Ghidra console log stays in `ghidra-console.log`. Set `OPENGENIE_VERBOSE=1` to display it.
+
+By default the launchers reuse a verified run under `analysis/generated/` when the input names and hashes, workflow, loader settings (including the base), Java/Ghidra versions and ordered Java scripts match. Reuse preserves the original project and reports. Set `OPENGENIE_FRESH=1` to run a fresh analysis. Setting `OPENGENIE_OUTPUT_DIR` to a new directory also requests a fresh run. The launchers preserve existing output directories and use a fresh Ghidra project for every new run.
+
+Set `GHIDRA_HEADLESS` and `JAVA_HOME` to select tools, or `OPENGENIE_PROJECT_ROOT` to change the parent of new projects (default `analysis/local/`). JVM options passed through `JAVA_TOOL_OPTIONS`, `JDK_JAVA_OPTIONS` or `_JAVA_OPTIONS` start a fresh run. For direct Java script invocations, `OPENGENIE_OUTPUT_DIR` still names the destination path as before.
 
 Check `run_manifest.json` for the successful run's input hashes, command, Ghidra/JDK versions and script hashes. The launcher checks Ghidra's status, console diagnostics and the required reports before releasing them. A failed run leaves diagnostics in the run directory and partial results in `.incomplete/`. The final `ghidra_summary.json` counts listing entries. It says nothing about whether a particular path executes on the board.
 
 The focused scripts translate addresses from the historical `0x08020000` catalogue by file offset. Caller addresses obtained from Ghidra are already relative to the loaded image. These reports cover selected paths. Review unresolved or incomplete decompilation entries against the raw listing.
+
+For a focused investigation, use the summary and query the relevant rows. For example, show references from two addresses in the `0x08008000` listing:
+
+```sh
+rg '^(from|08014f4a|08014f62),' /path/to/verified-run/ghidra_references.csv
+```
 
 Run the launcher regression checks with `python3 -m unittest discover -s scripts/tests`.
 

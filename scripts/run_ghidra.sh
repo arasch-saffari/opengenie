@@ -99,8 +99,6 @@ if [[ $mode == firmware ]]; then
   )
 fi
 
-prepare_ghidra_run "$mode" "$project_name"
-run_headless -import "$image" -loader BinaryLoader -loader-baseAddr "$base" \
+run_ghidra_workflow "$mode" "$project_name" -import "$image" -loader BinaryLoader -loader-baseAddr "$base" \
   -processor ARM:LE:32:Cortex -preScript SetThumbMode.java \
   ${post_scripts[@]+"${post_scripts[@]}"} -postScript AuditCoverage.java
-publish_ghidra_run "$mode" "$base" "$image"
