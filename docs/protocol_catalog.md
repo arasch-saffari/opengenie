@@ -107,11 +107,31 @@ The original Genie's product page lists compatibility with the first-generation 
 
 | Evidence | Interpretation |
 | --- | --- |
-| `0x08014374` passes pin index 3 and alternate function 7 to the GPIO AF helper. The block at `0x08014386`–`0x080143ae` passes `0x2580` to the serial initialization path. | Candidate `PA3`/USART2 receive configuration at 9,600 baud. Verify the register writes and physical routing. |
+| `0x08014374` passes pin index 3 and alternate function 7 to the GPIO AF helper. The block at `0x08014386`–`0x080143ae` passes `0x2580` to the serial initialization path. | The code configures `PA3`/AF7 and requests 9,600 baud for USART2. Physical routing to the accessory connector remains open. |
 | Direct calls to `0x080143f0` at `0x080197ea`, `0x0801a232` and `0x0801aac0`. | Entry points for tracing the candidate bit-banged transport and its modes. |
-| References at `0x08014f4a` and `0x08014f62` to the Genie Mini battery and firmware display labels. | Start from the value sources in `0x08014eb0` and follow them back to the transport. The labels establish display paths, with no wire format implied. |
+| The battery label is loaded at `0x08014f4a`, after the code calls `FUN_0801f5a8` at `0x08014f2e`. The getter reads one byte from `0x2000a408`. The UI multiplies the byte by 10 and formats it with the literal `%3i%%` before using the battery label. | In `FUN_08020fe8`, the handler forms a 16-bit selector at `0x08021094–0x0802109e` as `buffer[5] + (buffer[6] << 8)` (loads at `+5`/`+6`, then `UXTH`). The selector value `0x0002` branches to `0x080213fc` from both `0x08021022` and `0x08021604`. That block loads the byte at `buffer+8` (`0x080213fc`) and calls `FUN_0801f5b4` (`0x080213fe`), which stores it at `0x2000a408`. This establishes the selector width and the store into the UI backing byte. The value convention at the accessory remains to be measured. |
+| The firmware label is loaded at `0x08014f62`. Getter `FUN_0801f5c0` returns `0x20004820`. | Selector `0x0024` branches at `0x080210a4` to `0x080213e8`. The call at `0x080213ea` passes `buffer+7` to `FUN_0801f5c8`, which copies ten bytes to `0x20004820` with no terminator or field-specific length check in the copy. |
 
-The entries come from the verified Ghidra listing and the serial setup from GNU Thumb disassembly. Use the [reference run](analysis_status.md) to reproduce them. Connector pinout, logic levels, message boundaries and field meanings require further evidence.
+See the [SOL-01 cross-check](analysis_status.md#sol-01-static-cross-check) for the reference run and GNU verification.
+
+Direct calls to bitbang candidate `FUN_080143f0` were checked in the same listing. At `0x080197ea`, caller `FUN_08019760` sets `r0=0x18`, `r1=0x33`, calls the routine, then sets `r0=0` and returns; the result is discarded. At `0x0801a232`, the enclosing routine beginning `0x0801a09c` sets the same arguments; its return value is not read before the branch at `0x0801a236`. At `0x0801aac0`, caller `FUN_0801a8c8` likewise sets `r0=0x18`, `r1=0x33`, then branches onward at `0x0801aac4` without consuming `r0`. These are direct argument and return-use observations; the semantic meaning of either argument and whether the transport is used for Genie wired Sync remain unverified.
+
+### USART2 receive loop and local framing
+
+**Confirmed by code flow.** Vector slot 54 (file offset `0xd8`, word `0x080216a1`) enters `0x080216a0`. Its literal at `0x08021740` (offset `0x19740`) is `0x40004400`. It reads the peripheral through `FUN_0800a708` (register offset `+4`) and stores a byte at `0x080216e6` into the buffer at `0x2000aa24`. The literals at `0x08021750`, `0x08021a00` and `0x080212f0` resolve to that same base. The ready flag that the ISR sets at `0x0802171a` is the flag that `FUN_080218dc` tests at `0x080218e2` (both literals point to `0x2000aa14`). `FUN_080202dc` polls it at `0x08020482` and calls `FUN_08020fe8` at `0x0802048e` on a nonzero result.
+
+| Local buffer offset | Confirmed use |
+| --- | --- |
+| `0..1` | Sync bytes `55 aa`, checked at `0x080216ec–0x08021722`. |
+| `2` | Low eight bits of the sum of bytes `3..3+length` inclusive, compared at `0x0802190c–0x08021910`. |
+| `3` | Length of the following body. The ISR enters its completion branch when byte count exceeds `length+3` (`0x08021704–0x0802171a`). The stock builder at `0x08021778` uses lengths through `0x2e` and passes `length+4` bytes to `FUN_080144fc`. This is a conservative envelope for offline fixtures. It does not characterize all receiver states or malformed-frame behavior. |
+| `4` | First body byte. The builder writes `0x02` here at `0x080217c6`. The receive-side meaning remains open. |
+| `5..6` | Little-endian selector, assembled at `0x08020ff4–0x08020ffe` and again in dispatch. |
+| `7..` | Selector-specific data. `0x0002` takes the byte at `+8`. `0x0024` takes ten bytes starting at `+7`. Field-specific validation is unestablished. |
+
+The earlier assignment of firmware text to `0x0058` and the earlier buffer base `0x2000aa29` are superseded. `0x2000aa29` is the low selector byte at base plus five. `0x0058` branches at `0x080210ae` to `0x0802139c`, where control flow tests flags and loads signed halfwords. The table at `0x0802126c` is entered for selector `0x0009` via `0x0802120c` and has no target at the text copier.
+
+**Hardware open (HW-04).** Capture raw traffic and correlate it with the display on an identified board and stock version. Record the cable and peer, levels, PA3/USART2 RX, candidate bitbang pins and timestamps. This should establish routing to the connector, the messages exchanged by a particular peer, and the role of the separate bitbang path. The native app protocol above remains a separate evidence source.
 
 ## Next analysis items
 

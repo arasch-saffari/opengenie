@@ -33,6 +33,24 @@ python3 scripts/triage_unclassified.py Genie_v2.8.4.bin "$run_dir/full/ghidra_un
 
 Local reference artifacts are in `analysis/generated/reference-2026-12-11*`. Evidence62 (98.97%) is an earlier successful snapshot. Evidence63 and Evidence64 encountered individual script errors. Evidence64 produced the same byte totals as the corrected full run, with an incomplete math-block validation. Those runs predate the new manifest and output validation.
 
+## SOL-01 static cross-check
+
+Reused the full `reference-2026-12-11` manifest and the exact stock image above (SHA-256 independently verified). The hashes for the 62 Ghidra scripts agree with the worktree. The three runner/validation files match the recorded commit `b67d3bf` and differ from the existing local edits, so this is a cross-check of the recorded reference rather than a new run of the edited runner. For the selected LM-01 through LM-03 spans, 1,549 instruction encodings and starts agreed in `ghidra_instructions.asm`, GNU ARM objdump 2.47.20260726 and the raw image at `address - 0x08008000`. The selection covers the receive producer and poll, dispatch and stores, EEPROM wrappers and ramp loads, and the motor initialization and update paths. Generate a focused listing with `arm-none-eabi-objdump -Dz -b binary -marm -Mforce-thumb --adjust-vma=0x08008000 --start-address=0x080216a0 --stop-address=0x0802173e Genie_v2.8.4.bin`, changing the range for other paths. Complete local GNU output, span counts and pointer audit are in `analysis/generated/sol01.bnriyY5A/`. No run output was truncated on disk.
+
+| Source task | Reconciled static finding |
+| --- | --- |
+| LM-01 | USART2 register read through the ISR call at offset `0x196d6` via helper `0x0800a708`, indexed store at `0x196e6`, checksum comparison at `0x1990e` and dispatch call at `0x1848e`. See [the corrected buffer, selectors and local framing](protocol_catalog.md#usart2-receive-loop-and-local-framing). |
+| LM-02 | Read and write call sites `0x789a`/`0x78be`; setup copies the read into RAM at `0x4e92` and uses two sets of branch-dependent unsigned halfword loads. See [field inventory](eeprom_analysis.md#field-inventory-for-logical-block-0x0180). |
+| LM-03 | Configuration read at `0x5f68`, GPIOB setup at `0x600a`, PB14 AF setup at `0x6052`, TIM1 setup at `0x608a`/`0x60b8`. The motion paths compare against `0x7ff8` and conditionally call the timer helper. See [motor path trace](hardware.md#motor-path-trace-static-physical-roles-remain-candidates). |
+| LM-04 | GNU decodes the first 12 bytes at `0x2b730` as a return stub, byte-identical to the preceding stub at `0x2b724`. The gap and the next table start have zero exported incoming Xrefs and no aligned raw pointer values to the interval or table start, including odd Thumb forms. The pointer replay reports 57 instruction starts, 42 function entries and zero incoming references to the run start. The eight bytes after the duplicate and runtime roots remain open. See [indirect-entry check](data_layout.md#lm-04-indirect-entry-check-reference-run-2026-12-11). |
+
+### Device-dependent questions from SOL-01
+
+- **HW-01/HW-02** Record the exact board, MCU, stock version and physical launch/recovery path. Identify the external memory part and obtain a read-only dump for the actual values and calibration data.
+- **HW-03** Map the GPIOB, PB14 and PA4/DAC paths to driver nets. Measure polarity, step edge and direction, DAC scale/current, feedback and outputs through init, movement, hold and shutdown.
+- **HW-04** Verify which connector nets carry USART2 and bitbang signals, as well as levels, peer identity, wire frames and their correlation with the display. Capture unknown bytes in the known local frame format.
+- An independent static search can still find computed roots into the LM-04 interval. Establishing execution of an unrooted interval on stock hardware would require runtime evidence.
+
 ## Historical `0x08020000` analysis state (preserved for comparison)
 
 ### Input and analysis setup

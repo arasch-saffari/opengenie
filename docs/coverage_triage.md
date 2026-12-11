@@ -89,3 +89,21 @@ python3 scripts/analyze_fill_runs.py Genie_v2.8.4.bin \
 6. Cross-check prior-listing overlays against an independent Thumb decoder, then review references, function boundaries and remaining prior-only definitions/raw gaps. Keep the 23 instructions outside selected bodies separately queued.
 
 Coverage is complete only when every byte is accounted for by a supported category or explicitly bounded unresolved item; the current report does not meet that standard. Never count Ghidra's executable block flag or a raw scan hit as byte-level proof.
+## LN-04 candidate interval review (reference run 2026-12-11)
+
+The ten largest intervals in `analysis/generated/reference-2026-12-11/ghidra_unclassified_ranges.csv` were ranked by byte length. Addresses use the supported static image mapping `0x08008000`; file offset is `address - 0x08008000`. The reference input hash and run details are recorded in [analysis status](analysis_status.md#reference-run-at-0x08008000-2026-12-11). Byte strings below are raw image observations, not semantic classifications. The Xref column reports direct references visible in `ghidra_references.csv`; a lack of a direct Xref is not proof that no indirect entry exists.
+
+| Start | End (inclusive) | Bytes | File offset | Raw bytes | Direct Xref / note |
+| --- | --- | ---: | ---: | --- | --- |
+| `0x08033730` | `0x08033743` | 20 | `0x2b730` | `f8 b5 00 bf f8 bc 08 bc 9e 46 70 47 d8 5b fd 7f 01 00 00 00` | No direct ref in exported Xrefs. Thumb-looking push/nop/pop/mov/bx sequence followed by literal-looking bytes; candidate only. |
+| `0x08031aee` | `0x08031af7` | 10 | `0x29aee` | ten `00` bytes | No direct ref; zero-filled gap candidate. |
+| `0x08031bde` | `0x08031be7` | 10 | `0x29bde` | ten `00` bytes | No direct ref; zero-filled gap candidate. |
+| `0x08031cfa` | `0x08031d03` | 10 | `0x29cfa` | ten `00` bytes | No direct ref; zero-filled gap candidate. |
+| `0x08031da2` | `0x08031dab` | 10 | `0x29da2` | ten `00` bytes | No direct ref; zero-filled gap candidate. |
+| `0x08031dfe` | `0x08031e07` | 10 | `0x29dfe` | ten `00` bytes | No direct ref; zero-filled gap candidate. |
+| `0x0803214a` | `0x08032153` | 10 | `0x2a14a` | ten `00` bytes | No direct ref; zero-filled gap candidate. |
+| `0x080325ca` | `0x080325d3` | 10 | `0x2a5ca` | ten `00` bytes | No direct ref; zero-filled gap candidate. |
+| `0x080328c6` | `0x080328cf` | 10 | `0x2a8c6` | ten `00` bytes | No direct ref; zero-filled gap candidate. |
+| `0x08031fb3` | `0x08031fbb` | 9 | `0x29fb3` | nine `00` bytes | No direct ref; zero-filled gap candidate. |
+
+The largest interval is the only one with a nonzero instruction-like pattern. No direct reference to its start or interior was found in the exported reference table. Its possible function entry is therefore not established; pass `0x08033730–0x08033743` to **LM-04** to check pointer/table roots (including the known `0x08033744` run). The nine remaining intervals are zero-filled and have no direct Xrefs in the export; keep them unclassified absent an indirect root or external evidence. This review is a top-ten size triage, not a claim that every short Ghidra listing gap has been examined.

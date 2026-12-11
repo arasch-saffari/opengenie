@@ -39,6 +39,8 @@ The [reference run](docs/analysis_status.md) records the current Ghidra listing 
 
 At base `0x08008000`, the reset vector resolves to startup code at file offset `0x19b54`, and the startup sequence initializes `.data`/`.bss` before application initialization. The physical updater placement, exact MCU/SRAM map, and runtime launch path still require confirmation. The [open gaps](docs/open_gaps.md#next-review-order) prioritize board identity and recovery, motor and feedback, and wired Sync.
 
+The [task list](TODO.md) groups this work by model and records the next hardware handoff.
+
 ## License
 
 No project license has been selected yet. Until one is added, public visibility does not grant permission to reuse the source.

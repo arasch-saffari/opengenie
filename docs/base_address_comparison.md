@@ -13,6 +13,23 @@ Together these checks are mutually reinforcing static evidence. They favor `0x08
 
 The [reference run](analysis_status.md) records the current listing and the unresolved physical updater target. Earlier imports are retained below as historical experiments.
 
+## SOL-02 startup and memory bounds
+
+**Observed in image and confirmed by code flow.** The 2026-12-11 reference export `audit_boot.txt`, raw little-endian words, and GNU Thumb disassembly agree on the following boundaries. Intervals use an exclusive end.
+
+| Evidence | Address or extent |
+| --- | --- |
+| 213,624-byte stock file at the best-supported static base | Raw `[0, 0x34278)`, mapped `[0x08008000, 0x0803c278)`. The last four bytes are zero. CRC32 `0xae8f7ab6` is a computed file fingerprint. |
+| Vector words at raw offsets `0x0` and `0x4` | `0x20000400` and `0x08021b55`. Clearing the Thumb bit gives the reset entry at raw offset `0x19b54`. |
+| Reset copy loop at `0x08021b5c–0x08021b6c` | 35,408 bytes from raw `[0x2b828, 0x34278)` into `[0x20000000, 0x20008a50)`. |
+| Reset clear loop at `0x08021b6e–0x08021b7c` | 10,008 bytes in `[0x20008a50, 0x2000b168)`. |
+| Reset stack change at `0x08021b80` (offset `0x19b80`) | Loads MSP with `0x20020000` via the literal at `0x19ba0`. The branch at `0x08021b84` enters app initialization at `0x08021aa8`. |
+| Two VTOR writes | The reset handler first calls `0x0802221c`, which writes `0x08000000` at `0x0802228e` (offset `0x1a28e`). Later, on paths through `0x0802320c` from `0x08021aa8`, the call at `0x08023230` reaches the helper store at `0x0800967c` and writes `0x08008000`. |
+
+The first VTOR write is consistent with a separate vector table at flash base. The supplied bytes provide no view of that table under the preferred mapping. The two MSP values describe the vector word and a later explicit load. The physical initial MSP, usable SRAM banks and top of stack, and the bootloader's handoff sequence are unknown (HW-01/HW-02).
+
+Local logs `analysis/generated/sol02.He0QTV4H/boot-raw.txt` and `boot-gnu.txt` use the stock image and toolchain identified in the [reference run and SOL-01 checks](analysis_status.md#sol-01-static-cross-check). For the reset code use `arm-none-eabi-objdump -Dz -b binary -marm -Mforce-thumb --adjust-vma=0x08008000 --start-address=0x08021b54 --stop-address=0x08021b8a Genie_v2.8.4.bin`. See the [recovery evidence checklist](recovery_gate.md#sol-02-evidence-and-handoff) for the physical comparison.
+
 ## Historical `0x08000000` / `0x08020000` comparison
 
 The same 213,624-byte image (`44633beddd4052cc2c8371424a485c3014df77911cc5300c1c98204e170db11d`) has been imported at two candidate bases. Both are exploratory raw-binary mappings; neither alone proves where the factory bootloader places the image.

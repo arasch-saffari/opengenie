@@ -8,6 +8,18 @@
 - The actual MCU, flash sectors, application launch address and updater file format remain unverified.
 - No custom firmware should be built for flashing or written to the device while these conditions hold.
 
+## SOL-02 evidence and handoff
+
+The [startup and memory cross-check](base_address_comparison.md#sol-02-startup-and-memory-bounds) establishes the static file extent, application reset entry, initialized RAM intervals, and two VTOR writes. Review of the repository and local reference artifacts found no actual-board HW-01 identification record or HW-02 stock recovery record. The original Genie's [manufacturer manual, §14](https://www.lensrentals.com/product-assets/6ae4ce6c-9e2f-4d82-bf02-e46ac3c0a8ed/Genie%20User%20Manual%20v2.8.1pdf.pdf#page=25) describes a powered-off FAT32 USB update and loss of presets and settings for the documented beta release. The board-specific restoration and failed-application recovery required here remain unverified.
+
+| Handoff | Evidence needed on the identified unit | Comparison |
+| --- | --- | --- |
+| HW-01 | Case label/model, readable board revision and MCU marking, stock version from the About screen, and verified MCU flash/SRAM specification for that part. | Check the physical flash sector map, all RAM banks and the two stack values against the static intervals. |
+| HW-02, before any write | Matching stock image and hash, read-only calibration/EEPROM backup and a settings/preset record. Identify the updater entry conditions and stock payload/target evidence from the matching updater or a read-only flash map. | Compare the first words, reset entry, payload extent and actual flash placement. Identify the bootloader vector table and handoff sequence from trustworthy updater evidence or a read-only flash and boot observation. |
+| HW-02, recovery proof | Matching stock restoration log and evidence of a working boot and operation afterward. Independently demonstrate recovery from an app that does not start, using a safe route as required below. | Record board revision, methods, locations and hashes, as well as boot and firmware-version verification. |
+
+The gate remains closed pending these records. No stock update or hardware write was performed for SOL-02.
+
 ## Required evidence before a custom flash
 
 1. Record the device identity and hardware revision, including MCU top marking, board identifiers and current firmware version.

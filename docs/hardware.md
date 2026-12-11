@@ -1,8 +1,21 @@
 # Syrp Genie v1 Hardware and Pinout Observations
 
-> **Addressing note:** Code addresses below use the historical `0x08020000` mapping. Static evidence now favors `0x08008000`; subtract `0x18000` from legacy code addresses to translate them, or use recorded raw file offsets. Physical updater placement remains unverified.
+> **Addressing note:** The motor and USART2 traces use `0x08008000`. Numbered peripheral inventories use the historical `0x08020000` mapping unless marked otherwise. Static evidence now favors `0x08008000`; subtract `0x18000` from legacy code addresses to translate them, or use recorded raw file offsets. Physical updater placement remains unverified.
 
 This document lists peripheral and GPIO-register interpretations from static analysis of `Genie_v2.8.4.bin`. The exact MCU, board revision, electrical nets, polarity and physical functions have not been established by measurement. Treat every function label as a candidate; do not use this document to drive hardware. See [analysis method](analysis_method.md) and [safety status](safety_and_bricking.md).
+
+## Motor path trace (static; physical roles remain candidates)
+
+The checked Ghidra run at base `0x08008000` decompiles the following path segments. Function names and offsets below use that mapping; the generated source is `analysis/generated/reference-2026-12-11/decompiled_subsystems.c` and `motor_and_timers.c`.
+
+| Phase | Code-flow evidence | Register-facing result / limit |
+|---|---|---|
+| Initialization | `FUN_0800df60` (`0x08025f60`) calls `FUN_0800f888` at `0x0800df68` for [logical block `0x0180`](eeprom_analysis.md#field-inventory-for-logical-block-0x0180). It configures GPIOB mask `0x7f00` at `0x0800e00a`, sets PB14 AF1 at `0x0800e052` and initializes TIM1 at `0x0800e08a` and `0x0800e0b8`. The peripheral literals at `0x0800e164` and `0x0800e168` give GPIOB and TIM1. | TIM1/PB14 is a PWM/step candidate; GPIOB roles and actual motor-driver connections remain unmeasured. |
+| Movement/update | `FUN_0800dae8` (`0x08025ae8`) and `FUN_0800dd80` (`0x08025d80`) calculate timer scaling from a movement parameter, update timer period fields when the derived value changes, and invoke the timer update helper when the channel state is not the disabled sentinel. | Confirms a changing timer-output path; does not establish pulse polarity, physical step edge or travel direction. |
+| Hold/current path | `FUN_0800eb08` (`0x08026b08`) branches on motion/state flags, manipulates the timer channel and GPIO control, computes ramp/current-related values and reaches the timer update helper. `FUN_0800dae8`/`dd80` also select the TIM1 output based on state. | Static control flow shows state-dependent output handling, but does not prove which state is stationary holding torque or the electrical current at PA4/DAC. |
+| Shutdown/deinit | `FUN_0800df60` configures the output path; the inspected shutdown/deinit helpers in `FUN_08011b3c` and `FUN_08011aac` are called by setup orchestration, but their names and callers alone do not prove motor-safe shutdown. | A complete motor-disable exit with measured zero output is not established by this static pass; trace the exact call chain and verify on the identified board before any custom driver work. |
+
+GNU Thumb disassembly and raw bytes independently verify these instruction paths. The PA4 analog setup and DAC register access are at `0x0800df8a–0x0800dfd8` (DAC literal `0x40007400` at file offset `0x6154`). See the [SOL-01 cross-check](analysis_status.md#sol-01-static-cross-check). Physical polarity and safe motor states are unknown. Hardware follow-up needed: identify MCU/board revision and motor driver, use a current-limited supply with motor disconnected initially, probe TIM1/PB14 and DAC/PA4 plus GPIOB control pins during stock init, move, pause/hold and shutdown, and record logic levels, analog voltage/current and timing. Then repeat with motor attached under a secured load to determine direction, step edges, holding torque and feedback correlation. Do not infer a usable motor pinout from the static table alone.
 
 ## 1. Candidate peripheral summary
 
@@ -11,7 +24,7 @@ This document lists peripheral and GPIO-register interpretations from static ana
 | `TIM1` | `0x40010000` | Motor step/PWM generation (`TIM1_CH2N` on `PB14`) | `0x08025f60`, `0x08025ae8`, `0x08025d80`, `0x08026b08` |
 | `FSMC` (Bank 1) | `0x60000000` / `0x60010000` | 8-bit 8080 TFT-LCD (`320×240` RGB565, ILI9341 `0x2C` / ILI9325 `0x22`; `A16` = RS/DC) | `0x0802a900`, `0x0802af8c` |
 | `DAC` (Ch 1) | `0x40007400` | Candidate analog output (`PA4`); relationship between code and physical voltage is not measured | `0x08025f60`, `0x08025ae8`, `0x0803bbbc` |
-| `USART2` | `0x40004400` | 9600 baud (`0x2580`) serial communication (Sync / Sensor port) | `0x0802c314` |
+| `USART2` | `0x40004400` | Code requests 9,600 baud and feeds the [local receive buffer and frame dispatcher](protocol_catalog.md#usart2-receive-loop-and-local-framing). Connector routing remains unverified. | `0x08014374–0x080143ae`, vector handler `0x080216a0` (static base) |
 | `ADC1` / `ADC2` | `0x40012000` / `0x40012100` | Multi-channel analog sensing: `PA1` (Ch 1), `PA3` (Ch 3), `PA5` (Ch 5) — Sensor 1/2 inputs (`0–3.3V`) & battery | `0x0802c638`, `0x0803af18`, `0x08037960` |
 | `I2C1` | `0x40005400` | Candidate external EEPROM access; code uses 32-byte page alignment and reads 76 bytes at logical offset `0x0180`. Part and capacity unknown. | `0x08027888`, `0x0802b4f0`, `0x0802b708`, `0x0802b8c0` |
 | `TIM2`–`TIM5`, `TIM14` | `0x40000000`–`0x40002000` | `TIM3` (`0x0803a350`), `TIM4` (`0x0803a490`), `TIM5` (`0x0803a3c4`/`0x0803a404`), `TIM14` (`1 MHz` microsecond timer at `0x0803a8b8`) | `0x0803a350`–`0x0803a8f4` |
@@ -80,5 +93,5 @@ Candidate roles based on inspected references to `FUN_0802b708` (read) and `FUN_
 
 From `0x08025f60`, `0x08025ae8`, `0x08026248`, `0x08026398`, `0x08026570`, and `0x08026b08`:
 - The code configures a candidate pulse output via `TIM1` (`PB14` / `TIM1_CH2N`) and a candidate analog reference via `DAC1` (`PA4`). The physical connection to the motor driver remains unverified.
-- At low speeds (`uVar5 <= 0x7ff8`), `TIM1->PSC` is adjusted directly; above `0x7ff8`, the prescaler/period scales by `100x` to cover very slow time-lapse intervals.
+- The update routines compare an unsigned half-interval against `0x7ff8`. Above that threshold, they scale the prescaler intermediate by 100 and divide the half-interval by 100 using a reciprocal multiply. Physical step timing remains unmeasured.
 - The code configures `GPIOB` (`PB8`–`PB14`) and writes several of those pins. Direction, enable and stepping mode remain candidate roles.
