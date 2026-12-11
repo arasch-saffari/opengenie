@@ -1,6 +1,8 @@
 # Selected Syrp Genie v1 Firmware Function Map (`Genie_v2.8.4.bin`)
 
-A fresh Ghidra `12.2` import with the current runner found 531 functions automatically and 542 after focused address scripts. An older annotated project reported 771. These counts differ with project state and are not proof that all code was found or correctly classified; see [analysis status](analysis_status.md).
+> **Addressing note:** The address catalogue below retains legacy `0x08020000` labels. Current static evidence favors `0x08008000`; subtract `0x18000` from each legacy displayed address to obtain the equivalent address under that mapping. File offsets are unchanged. This translation does not confirm the physical updater target.
+
+The current clean runner at base `0x08008000` reports 931 functions and 98.82% listing/byte categorization, with 2,522 bytes still unclassified. The selected address catalogue below retains legacy `0x08020000` labels; subtract `0x18000` for corresponding addresses under the current static mapping. Prior project totals remain historical and are not authoritative. This is not a confirmed call graph or hardware map. See [analysis status](analysis_status.md), [address-base comparison](base_address_comparison.md), [verified static data layout](data_layout.md), and [coverage triage](coverage_triage.md).
 
 ---
 
@@ -32,7 +34,7 @@ A fresh Ghidra `12.2` import with the current runner found 531 functions automat
 | `0x08021e34` / `0x08021f84` / `0x080222fc` / `0x0802231c` | `RTC_SetTime` / `RTC_GetTime` / `RTC_WriteBackupRegister` / `RTC_ReadBackupRegister` |
 | `0x08022438`–`0x0802261c` | `TIM_TimeBaseInit` / `TIM_Cmd` / `TIM_OC1Init` / `TIM_CtrlPWMOutputs` / `TIM_ITConfig` |
 | `0x08022628`–`0x08022710` | `USART_Init` / `USART_Cmd` / `USART_ITConfig` |
-| `0x0803a250`–`0x0803a2f8` | `SystemInit` (`25 MHz` HSE, `120 MHz` SYSCLK, `FLASH->ACR = 0x703`, `SCB->VTOR = 0x08000000`) |
+| `0x0803a250`–`0x0803a2f8` | `SystemInit` candidate (`25 MHz` HSE / `120 MHz` SYSCLK interpretation, `FLASH->ACR = 0x703`, `SCB->VTOR = 0x08000000`); exact MCU and reachable startup path unconfirmed |
 
 ---
 

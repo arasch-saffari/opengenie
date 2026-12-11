@@ -18,6 +18,19 @@ public class ExportFirmwareMap extends GhidraScript {
             .getAddress(currentProgram.getMinAddress().getOffset() + offset);
     }
 
+    private Address resetVectorTarget() throws Exception {
+        Address vectorBase = currentProgram.getMinAddress();
+        long resetWord = Integer.toUnsignedLong(currentProgram.getMemory().getInt(vectorBase.add(4)));
+        long resetAddress = resetWord & ~1L;
+        if (resetWord == 0 || !currentProgram.getMemory().contains(toAddr(resetAddress))) {
+            println(String.format("Reset vector 0x%08x is outside the loaded image", resetWord));
+            return null;
+        }
+        println(String.format("Vector table at %s: initial_sp=0x%08x reset_vector=0x%08x reset_entry=%s",
+            vectorBase, currentProgram.getMemory().getInt(vectorBase), resetWord, toAddr(resetAddress)));
+        return toAddr(resetAddress);
+    }
+
     private void decompileAt(DecompInterface decomp, long addrLong, String label) throws Exception {
         Address addr = firmwareAddr(addrLong);
         Function fn = getFunctionAt(addr);
@@ -45,8 +58,22 @@ public class ExportFirmwareMap extends GhidraScript {
         while (fiter.hasNext()) { fiter.next(); count++; }
         println("Total functions discovered: " + count);
 
-        // Candidate vector word 1 points to 0x08021b54; verify before naming it Reset_Handler.
-        decompileAt(decomp, 0x08021b54L, "Candidate vector reset target");
+        // Read the actual vector word; do not rebase an absolute vector pointer as a catalogue offset.
+        Address reset = resetVectorTarget();
+        if (reset != null) {
+            Function resetFunction = getFunctionContaining(reset);
+            if (resetFunction == null) {
+                disassemble(reset);
+                resetFunction = createFunction(reset, "Reset_Handler");
+            }
+            if (resetFunction != null) {
+                DecompileResults resetResult = decomp.decompileFunction(resetFunction, 30, monitor);
+                println(String.format("\n=== Reset_Handler: %s @ %s ===", resetFunction.getName(), resetFunction.getEntryPoint()));
+                if (resetResult != null && resetResult.decompileCompleted()) {
+                    println(resetResult.getDecompiledFunction().getC());
+                }
+            }
+        }
 
         // Scan Ghidra-defined data values and their references for peripheral-like constants; immediate values can be missed.
         println("\n=== PERIPHERAL LITERAL & INSTRUCTION SCAN ===");

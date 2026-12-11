@@ -14,11 +14,13 @@ Record the firmware filename, byte length, SHA-256, assumed load address, tool/v
 
 ## Current base and reset-vector issue
 
-The working load address `0x08020000` is an assumption derived from several vector-like words and the apparent application/bootloader split. It is not independently verified. At this assumed base, file offset `0x04` contains `0x08021b55`; the target at `0x08021b54` currently disassembles as `mvns r1,r1; uxth r1,r1; strh r1,[r0,#0x14]; bx lr`, a short helper rather than recognizable reset initialization. Do not call it a valid `Reset_Handler` until the firmware's launch mechanism is resolved.
+Static evidence now strongly favors mapping this image at `0x08008000`, though the updater's programmed address and physical flash map are not confirmed. Under this mapping, file offset `0x04` contains reset vector `0x08021b55`, which resolves to startup code at file offset `0x19b54`; that code initializes `.data`/`.bss` and enters application initialization. The earlier conclusion that the reset target was a short helper resulted from interpreting the bytes under the wrong base. Preserve the physical launch path as an open question.
 
-Likewise, `0x20000400` is only the first word at file offset zero. The exact MCU, SRAM extent, usable stack range, and reported large stack frame remain unresolved. Do not infer a 128-KB SRAM top from a family-level peripheral map.
+The first word is `0x20000400`; startup later loads MSP from `0x20020000`. The exact MCU, SRAM extent, usable stack range, and reported large stack frame remain unresolved. Do not infer a physical SRAM map from the static address alone.
 
 ## Coverage standard
+
+Coverage is byte-accounting, not just a function count. For every byte in the supplied image, record a supported interpretation as code, structured data, strings, assets, padding/reserved bytes, or a bounded unresolved range. Ghidra's executable memory-block flag does not assign a byte to code. Raw entropy, string, or peripheral-constant scans only create candidates.
 
 A finding is ready to document as confirmed only after checking, where applicable:
 

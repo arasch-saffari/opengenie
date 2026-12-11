@@ -14,6 +14,12 @@ Reverse-engineer the Syrp Genie v1 firmware and official mobile protocol to buil
 - `re/` — legacy local reverse-engineering scratch space; ignored by Git.
 - `firmware/` and `app/` — future implementation work.
 
+## Companion app evidence
+
+- The extracted ARM64 `libdevice.so` and `libsyrp-protocol.so` are stripped ELF files. Selected demangled symbols remain in the dynamic export tables; do not describe them as unstripped libraries.
+- Treat extracted message IDs and payload names as app-side candidates until device-specific code paths or captures confirm Genie v1 support.
+- The protocol catalog and recovery gate are maintained in `docs/protocol_catalog.md` and `docs/recovery_gate.md`.
+
 ## Source artifacts
 
 The original firmware image, XAPK/APK packages, extracted app files and Ghidra databases are research inputs. Never modify or overwrite them. They are excluded from Git. Do not upload proprietary binaries, app packages, EEPROM dumps or private hardware captures.
@@ -21,10 +27,11 @@ The original firmware image, XAPK/APK packages, extracted app files and Ghidra d
 ## Analysis rules
 
 - Distinguish raw observations, code-flow-confirmed findings, inferences and hardware measurements. Use `docs/analysis_method.md`.
-- Treat the `0x08020000` load address and the presumed vector table as unverified hypotheses until the actual launch path is resolved.
+- Use `0x08008000` as the best-supported static image mapping (startup code, VTOR, Newlib pointers and descriptor/callback pairs agree). The physical updater target, exact hardware map and launch path remain unverified; compare addresses by raw file offset.
 - Keep analysis scripts reproducible and parameterized. Never hide output truncation or heuristic uncertainty.
 - Document verified findings in `docs/`; keep unresolved items in `docs/open_gaps.md`.
 - Do not begin motor-driving firmware until the MCU, boot path, pin roles, motor outputs and recovery path are supported by evidence.
+- Do not flash custom firmware until the recovery gate in `docs/recovery_gate.md` passes for the actual board revision.
 
 ## Tools
 

@@ -1,6 +1,8 @@
 # Syrp Genie v1 Hardware and Pinout Observations
 
-This document lists the STM32F2xx/F4xx peripherals and GPIO pins observed or inferred from static analysis of `Genie_v2.8.4.bin`; physical roles remain subject to the evidence labels in [analysis_method.md](analysis_method.md).
+> **Addressing note:** Code addresses below use the historical `0x08020000` mapping. Static evidence now favors `0x08008000`; subtract `0x18000` from legacy code addresses to translate them, or use recorded raw file offsets. Physical updater placement remains unverified.
+
+This document lists peripheral and GPIO-register interpretations from static analysis of `Genie_v2.8.4.bin`. The exact MCU, board revision, electrical nets, polarity and physical functions have not been established by measurement. Treat every function label as a candidate; do not use this document to drive hardware. See [analysis method](analysis_method.md) and [safety status](safety_and_bricking.md).
 
 ## 1. Candidate peripheral summary
 
@@ -8,15 +10,17 @@ This document lists the STM32F2xx/F4xx peripherals and GPIO pins observed or inf
 | --- | --- | --- | --- |
 | `TIM1` | `0x40010000` | Motor step/PWM generation (`TIM1_CH2N` on `PB14`) | `0x08025f60`, `0x08025ae8`, `0x08025d80`, `0x08026b08` |
 | `FSMC` (Bank 1) | `0x60000000` / `0x60010000` | 8-bit 8080 TFT-LCD (`320×240` RGB565, ILI9341 `0x2C` / ILI9325 `0x22`; `A16` = RS/DC) | `0x0802a900`, `0x0802af8c` |
-| `DAC` (Ch 1) | `0x40007400` | Analog motor stepper Vref (`PA4`): `0xc1e` = `2.50 V` (also supports `2.0 V`) | `0x08025f60`, `0x08025ae8`, `0x0803bbbc` |
+| `DAC` (Ch 1) | `0x40007400` | Candidate analog output (`PA4`); relationship between code and physical voltage is not measured | `0x08025f60`, `0x08025ae8`, `0x0803bbbc` |
 | `USART2` | `0x40004400` | 9600 baud (`0x2580`) serial communication (Sync / Sensor port) | `0x0802c314` |
 | `ADC1` / `ADC2` | `0x40012000` / `0x40012100` | Multi-channel analog sensing: `PA1` (Ch 1), `PA3` (Ch 3), `PA5` (Ch 5) — Sensor 1/2 inputs (`0–3.3V`) & battery | `0x0802c638`, `0x0803af18`, `0x08037960` |
-| `I2C1` | `0x40005400` | 8 KB external I2C EEPROM (32-byte pages, `0x0000`–`0x1FFF`); `0x0180` stores 76-byte board/motor config | `0x08027888`, `0x0802b4f0`, `0x0802b708`, `0x0802b8c0` |
+| `I2C1` | `0x40005400` | Candidate external EEPROM access; code uses 32-byte page alignment and reads 76 bytes at logical offset `0x0180`. Part and capacity unknown. | `0x08027888`, `0x0802b4f0`, `0x0802b708`, `0x0802b8c0` |
 | `TIM2`–`TIM5`, `TIM14` | `0x40000000`–`0x40002000` | `TIM3` (`0x0803a350`), `TIM4` (`0x0803a490`), `TIM5` (`0x0803a3c4`/`0x0803a404`), `TIM14` (`1 MHz` microsecond timer at `0x0803a8b8`) | `0x0803a350`–`0x0803a8f4` |
 | `RTC` + `PWR` | `0x40002800`, `0x40007000` | Sleep/wake and real-time alarm | `0x08021e34`, `0x08021f84`, `0x0802c76c` |
 | `USB_OTG_FS` | `0x50000000` | USB Full-Speed interface | IRQ 67 |
 
-## 2. Verified GPIO Pinout
+## 2. GPIO configuration evidence from code (physical mapping unverified)
+
+Mode/register observations below come from the current Ghidra interpretation. Column labels such as “shutter”, “battery” and “motor driver” are inferred roles, not continuity-tested PCB nets.
 
 ### `GPIOA` (`0x40020000`)
 

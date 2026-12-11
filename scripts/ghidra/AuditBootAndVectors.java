@@ -39,18 +39,41 @@ public class AuditBootAndVectors extends GhidraScript {
         decomp.openProgram(currentProgram);
 
         try (PrintWriter out = new PrintWriter(new FileWriter(outputFile("audit_boot.txt")))) {
-            long[] vecTargets = {
-                0x08021b54L, 0x08021ba4L, 0x08021cf8L, 0x08021d18L, 0x08021d28L, 0x08021d38L,
-                0x08021d48L, 0x08021e04L, 0x08021e64L, 0x08021e88L, 0x08021eccL, 0x08021ef4L,
-                0x08021f7cL, 0x08021fa4L, 0x08022028L, 0x08022034L, 0x08022038L
-            };
-            out.println("=== VECTOR TARGET INSPECTION ===");
-            for (long a : vecTargets) {
-                Address addr = firmwareAddr(a);
-                Function fn = getFunctionContaining(addr);
-                Instruction ins = getInstructionAt(addr);
-                out.printf("0x%08x: func=%s (entry=%s) insn=%s\n",
-                    a, fn != null ? fn.getName() : "NONE",
+            Address vectorBase = currentProgram.getMinAddress();
+            long initialSp = Integer.toUnsignedLong(currentProgram.getMemory().getInt(vectorBase));
+            long resetWord = Integer.toUnsignedLong(currentProgram.getMemory().getInt(vectorBase.add(4)));
+            long resetValue = resetWord & ~1L;
+            Address resetAddress = toAddr(resetValue);
+            Function resetFunction = null;
+            if (resetWord != 0 && currentProgram.getMemory().contains(resetAddress)) {
+                resetFunction = getFunctionContaining(resetAddress);
+                if (resetFunction == null) {
+                    disassemble(resetAddress);
+                    resetFunction = createFunction(resetAddress, "Reset_Handler");
+                }
+            }
+            out.printf("=== VECTOR TABLE AT %s ===\n", vectorBase);
+            out.printf("initial_sp=0x%08x reset_vector=0x%08x reset_entry=%s thumb=%s\n",
+                initialSp, resetWord, resetAddress, (resetWord & 1) != 0);
+            // The raw vector scan found nonzero entries through index 96.
+            // Keep the entire currently supported table in the audit.
+            for (int i = 1; i < 97; i++) {
+                Address slot = vectorBase.add((long)i * 4);
+                long word = Integer.toUnsignedLong(currentProgram.getMemory().getInt(slot));
+                if (word == 0) continue;
+                Address target = toAddr(word & ~1L);
+                Function fn = currentProgram.getMemory().contains(target) ? getFunctionContaining(target) : null;
+                Instruction ins = currentProgram.getMemory().contains(target) ? getInstructionAt(target) : null;
+                if (currentProgram.getMemory().contains(target) && fn == null) {
+                    // Interrupt vectors are independent code roots; default handlers
+                    // commonly share one address. Seed each unique supported root.
+                    if (ins == null) disassemble(target);
+                    fn = createFunction(target, "Vector_Handler_" + i);
+                    if (fn == null) fn = getFunctionContaining(target);
+                }
+                out.printf("vector[%02d] slot=%s value=0x%08x target=%s in_image=%s func=%s entry=%s insn=%s\n",
+                    i, slot, word, target, currentProgram.getMemory().contains(target),
+                    fn != null ? fn.getName() : "NONE",
                     fn != null ? fn.getEntryPoint() : "NONE",
                     ins != null ? ins.toString() : "NO_INSN");
             }

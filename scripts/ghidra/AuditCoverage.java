@@ -3,12 +3,16 @@
 
 import ghidra.app.script.GhidraScript;
 import ghidra.program.model.address.Address;
+import ghidra.program.model.address.AddressRange;
+import ghidra.program.model.address.AddressRangeIterator;
+import ghidra.program.model.address.AddressSetView;
 import ghidra.program.model.listing.*;
 import ghidra.program.model.mem.MemoryBlock;
 import ghidra.program.model.symbol.Reference;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.PrintWriter;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -29,10 +33,24 @@ public class AuditCoverage extends GhidraScript {
         return "\"" + value.replace("\"", "\"\"").replace("\n", " ").replace("\r", " ") + "\"";
     }
 
+    private static String json(String value) {
+        return value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r");
+    }
+
     private static String hex(byte[] bytes) {
         StringBuilder text = new StringBuilder(bytes.length * 3);
         for (byte value : bytes) text.append(String.format("%02x ", value & 0xff));
         return text.toString().trim();
+    }
+
+    private static String bodyRanges(AddressSetView body) {
+        List<String> ranges = new ArrayList<>();
+        AddressRangeIterator iterator = body.getAddressRanges();
+        while (iterator.hasNext()) {
+            AddressRange range = iterator.next();
+            ranges.add(range.getMinAddress() + "-" + range.getMaxAddress());
+        }
+        return String.join(";", ranges);
     }
 
     private static void mark(byte[] map, MemoryBlock block, Address start, int length, byte kind) {
@@ -66,7 +84,7 @@ public class AuditCoverage extends GhidraScript {
         }
 
         try (PrintWriter out = new PrintWriter(new FileWriter(outputFile("ghidra_functions.csv")))) {
-            out.println("entry,name,min,max,address_count,thunk,calling_convention,call_references,calls");
+            out.println("entry,name,min,max,address_count,body_ranges,thunk,calling_convention,call_references,calls");
             FunctionIterator it = currentProgram.getFunctionManager().getFunctions(true);
             while (it.hasNext()) {
                 Function fn = it.next();
@@ -78,9 +96,9 @@ public class AuditCoverage extends GhidraScript {
                 List<String> callees = new ArrayList<>();
                 for (Function callee : fn.getCalledFunctions(monitor)) callees.add(callee.getName() + "@" + callee.getEntryPoint());
                 callees.sort(Comparator.naturalOrder());
-                out.printf("%s,%s,%s,%s,%d,%s,%s,%d,%s%n",
+                out.printf("%s,%s,%s,%s,%d,%s,%s,%s,%d,%s%n",
                     fn.getEntryPoint(), csv(fn.getName()), fn.getBody().getMinAddress(),
-                    fn.getBody().getMaxAddress(), fn.getBody().getNumAddresses(), fn.isThunk(),
+                    fn.getBody().getMaxAddress(), fn.getBody().getNumAddresses(), csv(bodyRanges(fn.getBody())), fn.isThunk(),
                     csv(fn.getCallingConventionName()), callers, csv(String.join("; ", callees)));
             }
         }
@@ -163,9 +181,27 @@ public class AuditCoverage extends GhidraScript {
             }
         }
 
+        double coverage = loadedBytes == 0 ? 0.0 : (100.0 * classifiedBytes / loadedBytes);
+        MessageDigest imageDigest = MessageDigest.getInstance("SHA-256");
+        for (MemoryBlock block : blocks) {
+            if (!block.isInitialized()) continue;
+            if (block.getSize() > Integer.MAX_VALUE) throw new IllegalStateException("Memory block too large to hash: " + block.getName());
+            byte[] contents = new byte[(int) block.getSize()];
+            currentProgram.getMemory().getBytes(block.getStart(), contents);
+            imageDigest.update(contents);
+        }
+        StringBuilder digestHex = new StringBuilder();
+        for (byte value : imageDigest.digest()) digestHex.append(String.format("%02x", value & 0xff));
+        try (PrintWriter out = new PrintWriter(new FileWriter(outputFile("ghidra_summary.json")))) {
+            out.printf("{\"program\":\"%s\",\"language\":\"%s\",\"compiler\":\"%s\",\"image_base\":\"%s\",\"lowest_loaded_address\":\"%s\",\"loaded_bytes\":%d,\"memory_sha256\":\"%s\",\"functions\":%d,\"instructions\":%d,\"instruction_bytes\":%d,\"defined_data_bytes\":%d,\"classified_bytes\":%d,\"unclassified_bytes\":%d,\"overlap_bytes\":%d,\"classified_percent\":%.2f}%n",
+                json(currentProgram.getName()), json(currentProgram.getLanguageID().toString()),
+                json(currentProgram.getCompilerSpec().getCompilerSpecID().toString()), currentProgram.getImageBase(),
+                currentProgram.getMinAddress(), loadedBytes, digestHex, functionCount, instructionCount,
+                instructionBytes, dataBytes, classifiedBytes, unclassifiedBytes, overlappingBytes, coverage);
+        }
+
         println("Ghidra inventory only; this does not certify complete disassembly or code/data classification.");
         println("Image base metadata: " + currentProgram.getImageBase() + "; lowest loaded address: " + currentProgram.getMinAddress());
-        double coverage = loadedBytes == 0 ? 0.0 : (100.0 * classifiedBytes / loadedBytes);
         println("Functions: " + functionCount + "; instructions: " + instructionCount
             + " (" + instructionBytes + " instruction bytes); defined data bytes: " + dataBytes
             + "; references to defined data: " + referenceCount);

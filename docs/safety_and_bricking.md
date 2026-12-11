@@ -1,77 +1,30 @@
-# Safety, Anti-Bricking & Hardware Protection Guide
+# Safety and anti-bricking status
 
-Before building or flashing any custom firmware onto the **Syrp Genie v1**, review every item below. The notes below mix code observations, interpretations and unverified hardware assumptions. Check [analysis method](analysis_method.md) before treating any item as a confirmed device fact.
+> Static analysis favors image mapping `0x08008000`, but this does not prove the updater's programmed address or physical flash map. Legacy code addresses in this guide use the old `0x08020000` mapping; subtract `0x18000` to translate them.
 
----
+## Current decision: no custom flash
 
-## 1. Clock and flash observations (part identification pending)
+The exact MCU, physical application destination, vector layout, bootloader behavior and USB recovery procedure are not confirmed. Static evidence favors image mapping `0x08008000`, but this is not proof of the updater's programmed address. No SWD programmer is currently available, and no stock restoration has been demonstrated. See the [recovery gate](recovery_gate.md). Until it passes, do not produce a flashable custom image or write one to the device.
 
-A code region around `0x0803a250` contains clock/flash-looking register operations under the provisional `0x08020000` base. The existing Ghidra label and register interpretation require instruction-level revalidation:
-- **MCU family:** STM32F2/F4-like peripheral map is an inference; exact MCU unknown
-- **Possible HSE:** 25 MHz based on the current interpretation of constants; not hardware-confirmed
-- **PLL fields:** the current interpretation of `0x05403c19` suggests `PLLM=25`, `PLLN=240`, `PLLP=2`, `PLLQ=5`; verify the correct part and code flow first
-- **Flash ACR candidate:** `0x0703`; meaning depends on exact MCU and verified register write.
-- **Watchdogs:** the earlier raw scan did not identify obvious accesses; absence is not confirmed until instruction-aware whole-image coverage is complete.
+A guessed load address, a factory-updater menu, an image that looks like raw firmware, or the assumption that an application update cannot affect the bootloader are not sufficient recovery evidence.
 
-> [!WARNING]
-> Setting `SYSCLK` to 120 MHz without first writing `3` Wait States to `FLASH->ACR` will cause immediate HardFaults/BusFaults. Conversely, altering `PLLQ` away from 48 MHz will break USB.
+## Evidence-bound hazards
 
----
+- **Unverified MCU and memory map:** the STM32-family interpretation is provisional. Do not select flash sectors, linker bounds, vector address, stack top, clock values or peripheral definitions from the current hypothesis alone.
+- **Boot and recovery region:** the provided application image does not include the factory bootloader. The flash region below the statically favored image start `0x08008000`, the bootloader boundary and application start remain hypotheses pending device identification or a read-only dump.
+- **Internal flash and option bytes:** no firmware code should erase/program internal flash or change option bytes until the exact part, boot path, data preservation and recovery procedure are independently proven. Never enable readout-protection settings as an experiment.
+- **External EEPROM:** the image contains code that appears to read/write I2C EEPROM, including a 76-byte read around logical address `0x0180` and page-write routines. Exact device capacity, address meaning and field layout remain unverified. Keep all EEPROM writes disabled; acquire a verified full read-only dump before any future write-capable firmware work.
+- **Motor and GPIO outputs:** existing pin-role interpretations are not yet matched to a measured board revision. Do not drive guessed enable, direction, step, DAC, shutter, sync, LCD or power pins. No current “safe boot pin state” table can be treated as electrically validated.
+- **Motion and end stops:** no limit-switch or stall-sensing arrangement has been established. Any later bench bring-up must mechanically unload or secure the carriage, disconnect the motor until output states are measured, and use an explicit hardware stop procedure.
+- **Timing and interrupts:** external-memory read (`FUN_0802b708`) and write (`FUN_0802b8c0`) routines execute `CPSID i`; their normal success paths execute `CPSIE i`, but their timeout exits return without re-enabling interrupts. Static analysis cannot establish how often this happens or the duration of the masked interval. Treat it as a firmware fault candidate; do not assume step timing remains safe during storage, display, USB or shutdown work. See [external memory analysis](eeprom_analysis.md).
 
-## 2. Soft-Brick Risks & Prevention
+## Required controls for later bench work
 
-1. **Never overwrite the Factory Bootloader (`0x08000000`–`0x0801FFFF`)**
-   - Always link OpenGenie firmware to **`0x08020000`** (Sector 5+).
-   - When using an SWD programmer (ST-Link), **never** run a full chip erase (`mass erase`) unless you have already dumped Sectors 0–4 (`0x08000000`–`0x0801FFFF`) to disk as a backup.
-2. **USB Update Recovery**
-   - If custom firmware flashed via the USB stick fails to boot or hangs before initializing USB/UI, the factory bootloader (`Back + OK` at power-on) should still be intact as long as Sectors 0–4 were untouched — **provided** the bootloader itself does not require an app-side trigger.
-   - **Rule:** Obtain an **ST-Link V2** (~5–10 €) and verify SWD connection + bootloader backup **before** flashing experimental firmware.
-3. **Never Reconfigure SWD Debug Pins (`PA13`, `PA14`)**
-   - Keep `PA13` (`SWDIO`) and `PA14` (`SWCLK`) in their default Alternate Function (`AF0`) debug state. Reconfiguring them as GPIO/outputs locks out normal SWD attachment (requiring `Connect Under Reset` via `NRST`).
-   - Avoid entering `STOP`/`STANDBY` low-power modes during early development without keeping `DBGMCU` active or providing a reliable wake button.
-4. **Watch `RTC_BKP_DR2` (`0x4555` Flag in `0x08027a80`)**
-   - `FUN_08027a80` writes `0x4555` to `RTC_BKP_DR2` (survives warm resets). Custom firmware should not write arbitrary magic values to `RTC` backup registers until the factory bootloader's handling of `RTC_BKP_DR2` is confirmed.
-5. **Never Write to Internal Flash (`FLASH->CR` / Option Bytes)**
-   - `Genie_v2.8.4.bin` only accesses `FLASH->ACR` (`0x40023c00`) during `SystemInit` (`0x0803a2f8`). Custom firmware must **never** touch `FLASH->OPTCR` (Option Bytes / Readout Protection `RDP`) or erase/program Flash sectors—setting `RDP Level 2` permanently disables SWD and bricks the MCU forever.
+1. Identify and photograph the exact board and MCU markings; record revision and firmware version.
+2. Verify electrical ground, supply limits and test points with suitable instruments before connecting programmers or probing signals.
+3. Keep all original firmware, bootloader and EEPROM dumps immutable and hash-verified. A stock application image is not a bootloader backup.
+4. First verify the vendor stock restore path and recovery from an app that does not start. If this cannot be done safely over USB, obtain SWD and back up the full flash/option-byte state before any custom flash.
+5. Disable all motor-output actions in the initial firmware. Validate reset-time pin levels with the motor disconnected; then use a secured, unloaded mechanism and conservative current limits only after pin roles are confirmed.
+6. Keep internal flash, option bytes and EEPROM write paths disabled until their layouts, preservation strategy and restore procedures have been reviewed.
 
----
-
-## 3. External EEPROM & Calibration Data Risk (New Finding)
-
-- **8 KB I2C EEPROM (`I2C1`, 32-byte pages in `0x0802b8c0`):**
-  - During startup, `FUN_08027888` reads **76 bytes (`0x4c`) from EEPROM address `0x0180`** to configure the `GPIOB` motor driver pins/hardware parameters.
-  - **Risk:** Writing to the I2C EEPROM (especially `0x0000`–`0x0200`) from experimental firmware can **corrupt factory hardware/motor calibration data**, breaking even the original Syrp firmware if you later revert.
-  - **Mitigation:** Dump the entire 8 KB I2C EEPROM (`0x0000`–`0x1FFF`) before writing anything to it, and treat `0x0000`–`0x0200` as strictly **read-only**.
-
----
-
-## 4. Electrical & Hardware Damage Risks
-
-1. **Motor Driver Current & Enable (`PA4` DAC1 + `PB8`–`PB14` + `PB14` TIM1_CH2N)**
-   - `PA4` (`DAC_OUT1`) sets the motor driver's analog current/reference level, and `PB8`–`PB14` control enable, direction, and stepping mode.
-   - **Risk:** Driving `DAC_OUT1` to full scale (`4095`) while the motor is enabled and stalled can overheat the motor driver IC or motor windings.
-   - **Mitigation:** Start with `PB10` / driver enable **disabled** at boot; initialize `DAC_OUT1` to `0` (or the verified low idle value) before enabling the driver; always disable the driver when idle (`STOP` / pause).
-2. **GPIO Push-Pull Contention (Pin Short-Circuit)**
-   - **Risk:** Configuring a pin connected to an external output IC (e.g., button matrix, encoder, USB VBUS sense, battery charger status) as a Push-Pull Output (`GPIO_Mode_OUT`) can cause >25 mA short-circuit currents and damage the STM32 I/O cell.
-   - **Mitigation:** Leave every unverified GPIO pin in **`GPIO_Mode_IN` (floating/Hi-Z)** until its exact PCB direction and pull-up/down state is confirmed in `Genie_v2.8.4.bin` or with a multimeter.
-3. **Camera Shutter / Sync Port (`PA2`, `PA9`, `USART2`)**
-   - `PA2` and `PA9` drive shutter/sync lines (optocouplers/transistors). Never drive unknown sync pins high/low continuously without verifying whether they are active-high or active-low optocoupler inputs.
-4. **Mechanical End-Stop Collisions**
-   - Because the Genie v1 linear carriage has no physical limit switches, firmware bugs in step counting or uncalibrated moves will drive the carriage into the slider end-stops.
-   - **Mitigation:** Implement software A–B limits (`0 <= pos <= pos_max`), ramp down before limits, and monitor `ADC1` (`PA1`, `PA3`, `PA5`) + encoder stall detection to cut motor drive immediately on obstruction.
-
----
-
-## 5. Safe Boot Pin State Checklist (Pre-Firmware Rules)
-
-| Pin / Bus | Safe Boot State | Reason |
-| --- | --- | --- |
-| `PA13` (`SWDIO`), `PA14` (`SWCLK`) | **Default AF0 (SWD)** | Never reconfigure; keeps ST-Link recovery accessible |
-| `PA1`, `PA3`, `PA5` | **Analog (`Mode=3`)** | Multi-channel `ADC1` inputs (battery/rails/sensors) |
-| `PA4` (`DAC_OUT1`) | **Analog, value `0`** | Prevents motor driver overcurrent at boot (factory test uses up to `0xc1e`) |
-| `PC0`–`PC3` | **Input Pull-Up** | Verified button/keypad inputs (`0x0802b394`) |
-| `PB10` (Driver Enable) | **Output LOW / Disabled** | Enable motor driver only after `DAC1` and `TIM1` are configured |
-| `PB8`–`PB14` (Motor Ctrl) | **Input (Hi-Z) until mapped** | Avoid driving wrong microstep/dir lines until EEPROM `0x0180` layout is verified |
-| `GPIOC` / `GPIOE` (LCD/Keys) | **Input (Hi-Z) until mapped** | Prevents push-pull contention against buttons/LCD before pin-by-pin verification |
-| `I2C1` EEPROM (`0x0000`–`0x0200`) | **Strictly Read-Only** | Protects 76-byte factory hardware/motor config at `0x0180` |
-| `FLASH->CR` / `OPTCR` | **Do Not Touch** | Prevents accidental bootloader erase or permanent `RDP Level 2` brick |
+These are gates for future work, not permission to probe or flash the device. The [analysis method](analysis_method.md) defines evidence levels; the [open gaps](open_gaps.md) lists unresolved technical questions.

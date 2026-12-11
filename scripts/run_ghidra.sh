@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ $# -lt 2 || $# -gt 3 ]]; then
-  echo "Usage: $0 /path/to/firmware.bin 0x08020000 [project-name]" >&2
+  echo "Usage: $0 /path/to/firmware.bin 0x08008000 [project-name]" >&2
   exit 2
 fi
 
@@ -51,8 +51,56 @@ export OPENGENIE_OUTPUT_DIR="$output_dir"
   -processor ARM:LE:32:Cortex -overwrite \
   -scriptPath "$script_dir/ghidra" \
   -preScript SetThumbMode.java \
-  -postScript AuditCoverage.java \
   -postScript AuditBootAndVectors.java \
+  -postScript ClassifyVectorTable.java \
+  -postScript ClassifyTbhDispatchTable.java \
+  -postScript ClassifyLocaleAndPow10.java \
+  -postScript ClassifyNewlibNumericData.java \
+  -postScript ClassifyNewlibSpecialStrings.java \
+  -postScript ClassifyCalendarTables.java \
+  -postScript ClassifyDataInitializer.java \
+  -postScript ClassifyFaultLiteralPool.java \
+  -postScript ClassifyFaultRegisterFormatStrings.java \
+  -postScript ClassifyFaultLabelLiteralPools.java \
+  -postScript ClassifyReferencedLiteralPoolBatch.java \
+  -postScript SeedVtableFunctionCandidate.java \
+  -postScript SeedVerifiedGapFunctions.java \
+  -postScript ClassifyReferencedNullReturnCallbacks.java \
+  -postScript SeedCallbackIteratorCandidate.java \
+  -postScript ClassifyIdentifierDispatchData.java \
+  -postScript ClassifyDateStatusDispatch.java \
+  -postScript SeedInitializedCallbackCandidate.java \
+  -postScript SeedSecondInitializedCallback.java \
+  -postScript ClassifyBuildMetadataStrings.java \
+  -postScript ClassifyDecimalMultipliers.java \
+  -postScript ClassifyCameraInterfaceStrings.java \
+  -postScript ClassifyNibbleLookup.java \
+  -postScript ClassifyReferencedFmodString.java \
+  -postScript ClassifySignedZeroConstants.java \
+  -postScript ClassifyOrphanSignAdjustBlock.java \
+  -postScript ClassifyOrphanSharedEntryPreamble.java \
+  -postScript ClassifyReferencedTestLabel.java \
+  -postScript ClassifyReferencedLiteralBatch.java \
+  -postScript ClassifyNumericFormatDescriptor.java \
+  -postScript ClassifyCrosscheckedLiteralPool.java \
+  -postScript ClassifyBatteryVtable.java \
+  -postScript ClassifyCallbackIteratorThunk.java \
+  -postScript ClassifyReferencedEtLabel.java \
+  -postScript ClassifyReferencedCameraModeLabels.java \
+  -postScript ClassifyReferencedVersionLabels.java \
+  -postScript ClassifyMenuSettingsVtable.java \
+  -postScript ClassifySettingsControllerVtable.java \
+  -postScript ClassifyAdditionalMenuVtables.java \
+  -postScript ClassifyPeripheralObjectVtable.java \
+  -postScript ClassifyCallbackInitLiteralPool.java \
+  -postScript ClassifyOrphanSignBitEntry.java \
+  -postScript ClassifyOrphanMathTailBlocks.java \
+  -postScript ClassifyOrphanReturnIsland.java \
+  -postScript ClassifyFormatLiteralPool.java \
+  -postScript ClassifyObjectFunctionPointers.java \
+  -postScript ClassifyFormatModifierTable.java \
+  -postScript ClassifyReferencedBlankLabel.java \
+  -postScript AuditCoverage.java \
   -postScript ExportFirmwareMap.java \
   -postScript InspectGenie.java \
   -postScript ExtractPinout.java \

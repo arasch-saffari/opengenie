@@ -1,15 +1,17 @@
-# Syrp Genie v1 Partial GPIO Observations & Safety Notes
+# Syrp Genie v1 Static GPIO Candidates
 
-This document collects current GPIO interpretations for ports A–E. It is not a complete physical pinout: some rows are unconfigured in the application image, may be initialized by the unavailable bootloader, or lack hardware correlation. Exact MCU model and load address remain open.
+> **Addressing note:** Firmware code addresses below use the historical `0x08020000` mapping. Current static evidence favors `0x08008000`; subtract `0x18000` from legacy addresses or use raw file offsets. This does not confirm the physical updater target.
+
+This document records hypotheses from static analysis for ports A–E. It is not a complete physical pinout. The exact MCU, board revision, electrical nets, reset behavior and physical pin functions have not been verified. Address and API interpretations depend on the assumed firmware base. No row below establishes an electrically safe state or authorizes hardware configuration.
 
 > [!NOTE]
-> Pins marked **Keep Hi-Z** were not explicitly configured in `Genie_v2.8.4.bin` (either initialized by the factory bootloader at `0x08000000`, e.g., FSMC LCD pins, or unused). Never configure unverified pins as Push-Pull outputs.
+> “Not observed configured” means only that this application-image analysis did not find configuration evidence. It does not mean the pin is unused, Hi-Z, safe, or initialized by the bootloader. Confirm the MCU data sheet and board electrically before connecting or driving any pin.
 
 ---
 
 ## 1. `GPIOA` (`0x40020000`, family-level hypothesis)
 
-| Pin | Bitmask | Mode / AF | Verified Function | Evidence | Safe Boot State |
+| Pin | Bitmask | Candidate mode / AF | Candidate role (unverified) | Static evidence | Runtime/electrical state |
 | --- | --- | --- | --- | --- | --- |
 | `PA0` | `0x0001` | — | Unverified / Unused in App | — | **Keep Hi-Z Input** |
 | `PA1` | `0x0002` | Analog (`Mode=3`) | `ADC1_IN1` (analog sensing) | `0x0803af18` (`0x2a`) | Analog Input |
@@ -32,7 +34,7 @@ This document collects current GPIO interpretations for ports A–E. It is not a
 
 ## 2. `GPIOB` (`0x40020400`)
 
-| Pin | Bitmask | Mode / AF | Verified Function | Evidence | Safe Boot State |
+| Pin | Bitmask | Candidate mode / AF | Candidate role (unverified) | Static evidence | Runtime/electrical state |
 | --- | --- | --- | --- | --- | --- |
 | `PB0`–`PB7` | `0x00ff` | — | Unverified (`PB6`/`PB7` or `PB8`/`PB9` may be `I2C1` initialized by bootloader) | — | **Keep Hi-Z / Bootloader** |
 | `PB8`–`PB9` | `0x0300` | Output (`Mode=1`) | Motor driver control lines (mapped via 76-byte EEPROM struct `0x0180`) | `0x08025f60` (`0x7f00`) | **Hi-Z until EEPROM read** |
@@ -45,7 +47,7 @@ This document collects current GPIO interpretations for ports A–E. It is not a
 
 ## 3. `GPIOC` (`0x40020800`)
 
-| Pin | Bitmask | Mode | Verified Function | Evidence | Safe Boot State |
+| Pin | Bitmask | Candidate mode | Candidate role (unverified) | Static evidence | Runtime/electrical state |
 | --- | --- | --- | --- | --- | --- |
 | `PC0`–`PC3` | `0x000f` | Input (`Pull-Up`) | Keypad / Button / Status inputs | `0x0802b394` | Input Pull-Up |
 | `PC4` | `0x0010` | Output (`Pull-Up`) | Control / Matrix output (driven LOW at init) | `0x0802b394` | Output LOW |
@@ -55,7 +57,7 @@ This document collects current GPIO interpretations for ports A–E. It is not a
 
 ## 4. `GPIOD` (`0x40020c00`) & `GPIOE` (`0x40021000`)
 
-| Pin | Bitmask | Mode | Verified Function | Evidence | Safe Boot State |
+| Pin | Bitmask | Candidate mode | Candidate role (unverified) | Static evidence | Runtime/electrical state |
 | --- | --- | --- | --- | --- | --- |
 | `PD9` | `0x0200` | Output | Driven LOW in `0x08029bb8` | `0x08029bb8` | Keep Hi-Z until traced |
 | `PD10` | `0x0400` | Output (`Mode=1`) | 10 ms pulse in `0x0802c784` (buzzer / power/status pulse) | `0x0802c784` | Output LOW |

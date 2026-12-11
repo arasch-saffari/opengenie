@@ -1,24 +1,27 @@
 # Syrp Genie v1 Firmware Architecture (`Genie_v2.8.4.bin`)
 
+> **Addressing note:** This document's legacy code addresses and region candidates were recorded under base `0x08020000`. Static evidence now favors `0x08008000`; translate legacy displayed addresses by subtracting `0x18000`, or use the file offsets wherever given. The physical updater target is still unverified. See [address-base comparison](base_address_comparison.md).
+
 ## 1. Binary observations and current hypotheses
 
 | Property | Value | Notes |
 | --- | --- | --- |
 | Filename | `Genie_v2.8.4.bin` | Official v2.8.4 firmware |
-| Size | `213,624` bytes (`0x34278`) | Unencrypted, uncompressed flat ARM binary |
+| Size | `213,624` bytes (`0x34278`) | Raw ARM image with no evident outer container/header; load mapping remains a hypothesis |
 | Architecture | ARM Thumb code, little-endian interpretation | Exact Cortex-M/STM32 part not established |
-| Working base hypothesis | `0x08020000` | Not proven to be the active image base or bootloader boundary |
-| End Address | `0x08054278` | — |
-| First image word | `0x20000400` | Candidate initial stack pointer only; conflicts with the reported large stack frame and unresolved SRAM size |
-| Earlier function count | `531` | Ghidra `12.2` snapshot; a later rerun reported a different count |
+| Best-supported static mapping | `0x08008000` | Strong code/data consistency; updater destination and actual device map unverified |
+| End Address | `0x0803C278` | Exclusive address under the current static mapping |
+| First image word | `0x20000400` | Candidate initial MSP; startup later loads `0x20020000`; MCU SRAM bounds remain unconfirmed |
+| Latest clean Ghidra listing | `931` functions / `98.82%` | 211,102 classified bytes; 2,522 remain unclassified; not semantic completeness |
 | Build Timestamp | `Mar 27 2019 13:18:01` | Embedded `v2.8.4` build date/time strings |
 | Full-file CRC32 | `0xae8f7ab6` | Trailing 4 bytes are `0x00000000` |
 
-### Binary section hypotheses (4 KB entropy scan)
-- `0x08020000`–`0x08049800` (~166 KB): Thumb-2 executable code (entropy `6.3`–`7.1`)
-- `0x08049800`–`0x0804b000` (~6 KB): `.rodata` plaintext strings (87.6% ASCII)
-- `0x0804b000`–`0x08053700` (~34 KB): Uncompressed UI bitmap fonts & icons (entropy `1.5`–`3.7`)
-- `0x08053724`–`0x08054278` (~3 KB): `.data` initialization payload (no encrypted or packed blobs anywhere in the binary)
+### Reset-time initialized data and other raw-image regions
+- File offsets `0x2b828..0x34277` (`0x8a50` bytes): exact reset-time initializer source copied to RAM `0x20000000..0x20008a4f`; it includes globals, tables and likely runtime resources whose finer semantics are still under review.
+- The 89-entry Thumb jump table at loaded `0x0802d088..0x0802d139`, the formatter's `10^0..10^24` doubles, and a 257-byte libc character-class table have bounded structural evidence.
+- 2,522 bytes remain unclassified in the current clean Ghidra run; see [coverage triage](coverage_triage.md) for the residual queue.
+
+The historical coarse entropy-window labels were based on the old `0x08020000` mapping and are not section boundaries; the reset copy loop now provides a stronger initializer span. See [verified static data layout](data_layout.md).
 
 ## 2. MCU / address-map hypothesis
 
@@ -31,9 +34,9 @@ Several constants resemble STM32F2/F4 peripheral bases. This supports an MCU-fam
 - `I2C1` (`0x40005400`), `ADC1` (`0x40012000`), `DAC` (`0x40007400`), `PWR` (`0x40007000`), `RTC` (`0x40002800`)
 - `USB_OTG_FS` (`0x50000000`)
 
-## 3. Standard Peripheral Library (SPL) Mapping
+## 3. Standard Peripheral Library-like routines (candidate names)
 
-The firmware is compiled against STMicroelectronics' STM32F2xx/F4xx **Standard Peripheral Library** (SPL):
+Several routines resemble STMicroelectronics' STM32F2xx/F4xx Standard Peripheral Library helpers. Names below are static-analysis labels inferred from code shape and constants; they do not prove the exact chip, linked library version or vendor source:
 
 | Address | Identified SPL Function |
 | --- | --- |
@@ -72,6 +75,8 @@ The following strings are present in plaintext in `Genie_v2.8.4.bin`:
 
 ## 5. Selected subsystem observations
 
+The subsystem roles below are interpretations of static code paths under the provisional base. They have not been correlated against a measured board and must not be used as pin-driving instructions.
+
 ### Motion and ramping candidates (`0x08023d6c`–`0x08026b08`)
 - `FUN_08023d6c`: Pre-computes a step-interval lookup table (`param_1 + 0x4c`) for `N` acceleration/deceleration steps (`param_1 + 0x30`), supporting both ease-in (`param_1 + 8 == 1`) and ease-out (`param_1 + 8 == 0`).
 - `FUN_08023fe8` / `FUN_08024028` / `FUN_08024068` / `FUN_08024098`: Iterator helpers over the pre-computed ramp table (init, fetch next interval, check completion).
@@ -91,4 +96,4 @@ The following strings are present in plaintext in `Genie_v2.8.4.bin`:
 - Uses **FSMC Bank 1** (`0x60000000` command, `0x60010000` data via `A16` RS/DC) in 8-bit 8080 parallel mode to drive a **320×240 (`0x12c00` pixels) RGB565 TFT-LCD**.
 - Supports both **ILI9341** (`0x2C` Memory Write) and **ILI9325/SSD1289-style** (`0x22` Write GRAM) controllers, selected by a runtime flag at `0x200097e8`.
 
-> The image base, function boundaries and runtime roles are not all confirmed. See [analysis method](analysis_method.md); addresses below are meaningful only under the current `0x08020000` base assumption.
+> This legacy catalogue still displays `0x08020000`-based addresses. Translate by subtracting `0x18000` for the current static mapping, or prefer raw file offsets. Physical updater placement, several function boundaries and runtime roles remain unconfirmed.
