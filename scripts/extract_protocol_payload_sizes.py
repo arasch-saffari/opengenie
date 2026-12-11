@@ -10,7 +10,20 @@ from pathlib import Path
 
 
 SYMBOL_RE = re.compile(r"([0-9a-fA-F]+)\s+\w\s+unsigned long core::size_of<(.+)>\(\)$")
-MOV_IMMEDIATE_RE = re.compile(r"\bmov\s+x0, #0x([0-9a-f]+).*?=([0-9]+)")
+INSTRUCTION_RE = re.compile(r"^\s*([0-9a-f]+):\s+[0-9a-f]{8}\s+(.+)$", re.I | re.M)
+MOV_SIZE_RE = re.compile(r"mov\s+x0,\s*(xzr|#(?:0x[0-9a-f]+|[0-9]+))", re.I)
+
+
+def constant_return(body: str, address: int):
+    instructions = {
+        int(match.group(1), 16): match.group(2).split("//", 1)[0].strip()
+        for match in INSTRUCTION_RE.finditer(body)
+    }
+    initial = MOV_SIZE_RE.fullmatch(instructions.get(address, ""))
+    if initial is None or instructions.get(address + 4, "").lower() != "ret":
+        return None
+    operand = initial.group(1).lower()
+    return 0 if operand == "xzr" else int(operand[1:], 0)
 
 
 def main() -> int:
@@ -33,7 +46,7 @@ def main() -> int:
             continue
         address = int(match.group(1), 16)
         command = [args.objdump, "-d", f"--start-address=0x{address:x}",
-                   f"--stop-address=0x{address + 0x20:x}", str(args.library)]
+                   f"--stop-address=0x{address + 8:x}", str(args.library)]
         try:
             body = subprocess.check_output(command, text=True, stderr=subprocess.STDOUT)
         except (OSError, subprocess.CalledProcessError) as exc:
@@ -41,13 +54,7 @@ def main() -> int:
             rows.append((match.group(2), "", f"0x{address:x}", "unresolved"))
             continue
 
-        size = None
-        if re.search(r"\bmov\s+x0, xzr\b", body):
-            size = 0
-        else:
-            immediate = MOV_IMMEDIATE_RE.search(body)
-            if immediate:
-                size = int(immediate.group(2))
+        size = constant_return(body, address)
         rows.append((match.group(2), "" if size is None else size,
                      f"0x{address:x}", "constant-return" if size is not None else "unresolved"))
 

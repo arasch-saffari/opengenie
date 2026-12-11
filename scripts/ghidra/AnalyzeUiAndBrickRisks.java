@@ -32,20 +32,16 @@ public class AnalyzeUiAndBrickRisks extends GhidraScript {
         return output;
     }
 
-    private void dumpFunc(DecompInterface decomp, PrintWriter out, long addrLong, String tag) throws Exception {
-        Address addr = firmwareAddr(addrLong);
-        Function fn = getFunctionAt(addr);
-        if (fn == null) fn = getFunctionContaining(addr);
-        if (fn == null) {
-            out.printf("// [%s] No function at 0x%08x\n\n", tag, addrLong);
-            return;
-        }
+    private void dumpFunction(DecompInterface decomp, PrintWriter out, Function fn, String tag) {
         DecompileResults res = decomp.decompileFunction(fn, 30, monitor);
         if (res != null && res.decompileCompleted()) {
             out.printf("// === [%s] %s @ %s ===\n", tag, fn.getName(), fn.getEntryPoint());
             String c = res.getDecompiledFunction().getC();
             out.println(c);
             out.println();
+        } else {
+            String detail = res == null ? "no result" : res.getErrorMessage();
+            out.printf("// [%s] Decompilation incomplete at %s: %s%n%n", tag, fn.getEntryPoint(), detail);
         }
     }
 
@@ -64,12 +60,12 @@ public class AnalyzeUiAndBrickRisks extends GhidraScript {
             for (long a : uiAddrs) {
                 Function fn = getFunctionContaining(firmwareAddr(a));
                 if (fn != null && seen.add(fn)) {
-                    dumpFunc(decomp, out, fn.getEntryPoint().getOffset(), "UI_GPIO");
+                    dumpFunction(decomp, out, fn, "UI_GPIO");
                 }
             }
 
             long[] riskTargets = {0x08027a80L, 0x0802b4f0L};
-            String[] riskNames = {"RTC_BKP_DR2_FLAG", "I2C1_EEPROM_WRITE"};
+            String[] riskNames = {"RTC_BACKUP_FLAG_PATH", "I2C1_TRANSFER_SETUP"};
             for (int i = 0; i < riskTargets.length; i++) {
                 out.printf("// ### CALLERS OF %s (0x%08x) ###\n", riskNames[i], riskTargets[i]);
                 for (Reference r : getReferencesTo(firmwareAddr(riskTargets[i]))) {
@@ -77,7 +73,7 @@ public class AnalyzeUiAndBrickRisks extends GhidraScript {
                     if (fn != null) {
                         out.printf("//   called from %s @ %s (instr %s)\n", fn.getName(), fn.getEntryPoint(), r.getFromAddress());
                         if (seen.add(fn)) {
-                            dumpFunc(decomp, out, fn.getEntryPoint().getOffset(), riskNames[i] + "_CALLER");
+                            dumpFunction(decomp, out, fn, riskNames[i] + "_CALLER");
                         }
                     }
                 }

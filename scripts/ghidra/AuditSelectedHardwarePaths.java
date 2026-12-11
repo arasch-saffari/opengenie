@@ -32,24 +32,31 @@ public class AuditSelectedHardwarePaths extends GhidraScript {
         return output;
     }
 
-    private void ensureFuncAndDump(DecompInterface decomp, PrintWriter out, long addrLong, String tag, int maxLen) throws Exception {
-        Address addr = firmwareAddr(addrLong);
+    private void dumpCatalogAddress(DecompInterface decomp, PrintWriter out, long catalogAddress, String tag) throws Exception {
+        Address addr = firmwareAddr(catalogAddress);
         Function fn = getFunctionAt(addr);
         if (fn == null) fn = getFunctionContaining(addr);
         if (fn == null) {
             disassemble(addr);
-            fn = createFunction(addr, String.format("FUN_%08x", addrLong));
+            fn = createFunction(addr, "FUN_" + addr);
         }
         if (fn == null) {
-            out.printf("// [%s] Could not create/find function at 0x%08x\n\n", tag, addrLong);
+            out.printf("// [%s] Could not create/find function at %s (legacy 0x%08x)\n\n", tag, addr, catalogAddress);
             return;
         }
+        dumpFunction(decomp, out, fn, tag);
+    }
+
+    private void dumpFunction(DecompInterface decomp, PrintWriter out, Function fn, String tag) {
         DecompileResults res = decomp.decompileFunction(fn, 30, monitor);
         if (res != null && res.decompileCompleted()) {
             out.printf("// === [%s] %s @ %s ===\n", tag, fn.getName(), fn.getEntryPoint());
             String c = res.getDecompiledFunction().getC();
             out.println(c);
             out.println();
+        } else {
+            String detail = res == null ? "no result" : res.getErrorMessage();
+            out.printf("// [%s] Decompilation incomplete at %s: %s%n%n", tag, fn.getEntryPoint(), detail);
         }
     }
 
@@ -68,7 +75,7 @@ public class AuditSelectedHardwarePaths extends GhidraScript {
             };
             for (long a : uiFuncs) {
                 // If literal pool address, scan backward/forward for actual function or try direct
-                ensureFuncAndDump(decomp, out, a, "UI_OR_PERIPH", 3000);
+                dumpCatalogAddress(decomp, out, a, "UI_OR_PERIPH");
             }
 
             // 2. Callers of SystemInit (0x0803a250) & main candidates
@@ -78,7 +85,7 @@ public class AuditSelectedHardwarePaths extends GhidraScript {
                 for (Reference r : getReferencesTo(sysInit.getEntryPoint())) {
                     Function caller = getFunctionContaining(r.getFromAddress());
                     if (caller != null) {
-                        ensureFuncAndDump(decomp, out, caller.getEntryPoint().getOffset(), "SYSINIT_CALLER", 3000);
+                        dumpFunction(decomp, out, caller, "SYSINIT_CALLER");
                     }
                 }
             }
@@ -86,7 +93,7 @@ public class AuditSelectedHardwarePaths extends GhidraScript {
             // 3. Motion / Bounce / Recording state machine (0x08024e28, 0x08025644, 0x080267b0, 0x08026b08)
             long[] motionFuncs = {0x08023d6cL, 0x08023fe8L, 0x08024028L, 0x08024068L, 0x08024098L, 0x080267b0L};
             for (long a : motionFuncs) {
-                ensureFuncAndDump(decomp, out, a, "MOTION_HELPER", 2500);
+                dumpCatalogAddress(decomp, out, a, "MOTION_HELPER");
             }
         }
         println("Wrote analysis/generated/selected_hardware_paths.c");

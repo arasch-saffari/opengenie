@@ -16,6 +16,7 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 
 public class AuditCoverage extends GhidraScript {
     private File outputFile(String name) throws Exception {
@@ -193,7 +194,7 @@ public class AuditCoverage extends GhidraScript {
         StringBuilder digestHex = new StringBuilder();
         for (byte value : imageDigest.digest()) digestHex.append(String.format("%02x", value & 0xff));
         try (PrintWriter out = new PrintWriter(new FileWriter(outputFile("ghidra_summary.json")))) {
-            out.printf("{\"program\":\"%s\",\"language\":\"%s\",\"compiler\":\"%s\",\"image_base\":\"%s\",\"lowest_loaded_address\":\"%s\",\"loaded_bytes\":%d,\"memory_sha256\":\"%s\",\"functions\":%d,\"instructions\":%d,\"instruction_bytes\":%d,\"defined_data_bytes\":%d,\"classified_bytes\":%d,\"unclassified_bytes\":%d,\"overlap_bytes\":%d,\"classified_percent\":%.2f}%n",
+            out.printf(Locale.ROOT, "{\"program\":\"%s\",\"language\":\"%s\",\"compiler\":\"%s\",\"image_base\":\"%s\",\"lowest_loaded_address\":\"%s\",\"loaded_bytes\":%d,\"memory_sha256\":\"%s\",\"functions\":%d,\"instructions\":%d,\"instruction_bytes\":%d,\"defined_data_bytes\":%d,\"classified_bytes\":%d,\"unclassified_bytes\":%d,\"overlap_bytes\":%d,\"classified_percent\":%.2f}%n",
                 json(currentProgram.getName()), json(currentProgram.getLanguageID().toString()),
                 json(currentProgram.getCompilerSpec().getCompilerSpecID().toString()), currentProgram.getImageBase(),
                 currentProgram.getMinAddress(), loadedBytes, digestHex, functionCount, instructionCount,
@@ -206,7 +207,7 @@ public class AuditCoverage extends GhidraScript {
             + " (" + instructionBytes + " instruction bytes); defined data bytes: " + dataBytes
             + "; references to defined data: " + referenceCount);
         println("Initialized bytes: " + loadedBytes + "; unique bytes classified as instruction/data: "
-            + classifiedBytes + " (" + String.format("%.2f", coverage) + "%); unclassified listing bytes: "
+            + classifiedBytes + " (" + String.format(Locale.ROOT, "%.2f", coverage) + "%); unclassified listing bytes: "
             + unclassifiedBytes + "; overlapping instruction/data bytes: " + overlappingBytes);
         println("Exported functions, instructions, defined data, references, memory blocks and unclassified ranges to analysis/generated.");
     }

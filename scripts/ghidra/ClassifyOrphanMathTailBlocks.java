@@ -60,7 +60,7 @@ public class ClassifyOrphanMathTailBlocks extends GhidraScript {
 
         // ORR lr, r5, r6; B 0x0800863a.
         exactBytes(0x08008918L, 0x45, 0xea, 0x06, 0x0e, 0x8d, 0xe6);
-        expect(0x08008918L, "ORR", 4);
+        expect(0x08008918L, "ORR.W", 4);
         Instruction exitBranch = decode(0x0800891cL);
         if (!"B".equalsIgnoreCase(exitBranch.getMnemonicString()) || exitBranch.getLength() != 2 ||
             exitBranch.getFlows().length != 1 || !exitBranch.getFlows()[0].equals(toAddr(0x0800863aL))) {

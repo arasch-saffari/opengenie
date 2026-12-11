@@ -32,24 +32,31 @@ public class AuditSelectedSubsystems extends GhidraScript {
         return output;
     }
 
-    private void dump(DecompInterface decomp, PrintWriter out, long addrLong, String tag, int maxLen) throws Exception {
-        Address addr = firmwareAddr(addrLong);
+    private void dumpCatalogAddress(DecompInterface decomp, PrintWriter out, long catalogAddress, String tag) throws Exception {
+        Address addr = firmwareAddr(catalogAddress);
         Function fn = getFunctionAt(addr);
         if (fn == null) fn = getFunctionContaining(addr);
         if (fn == null) {
             disassemble(addr);
-            fn = createFunction(addr, String.format("FUN_%08x", addrLong));
+            fn = createFunction(addr, "FUN_" + addr);
         }
         if (fn == null) {
-            out.printf("// [%s] No function at 0x%08x\n\n", tag, addrLong);
+            out.printf("// [%s] No function at %s (legacy 0x%08x)\n\n", tag, addr, catalogAddress);
             return;
         }
+        dumpFunction(decomp, out, fn, tag);
+    }
+
+    private void dumpFunction(DecompInterface decomp, PrintWriter out, Function fn, String tag) {
         DecompileResults res = decomp.decompileFunction(fn, 30, monitor);
         if (res != null && res.decompileCompleted()) {
             out.printf("// === [%s] %s @ %s (size=%d) ===\n", tag, fn.getName(), fn.getEntryPoint(), fn.getBody().getNumAddresses());
             String c = res.getDecompiledFunction().getC();
             out.println(c);
             out.println();
+        } else {
+            String detail = res == null ? "no result" : res.getErrorMessage();
+            out.printf("// [%s] Decompilation incomplete at %s: %s%n%n", tag, fn.getEntryPoint(), detail);
         }
     }
 
@@ -65,7 +72,7 @@ public class AuditSelectedSubsystems extends GhidraScript {
             for (long a : lcdFuncs) {
                 Function fn = getFunctionContaining(firmwareAddr(a));
                 if (fn == null || dumped.add(fn)) {
-                    dump(decomp, out, a, "LCD_DRIVER", 2500);
+                    dumpCatalogAddress(decomp, out, a, "LCD_DRIVER");
                 }
             }
 
@@ -75,7 +82,7 @@ public class AuditSelectedSubsystems extends GhidraScript {
                 Function caller = getFunctionContaining(r.getFromAddress());
                 if (caller != null) {
                     out.printf("//   read called from %s @ %s\n", caller.getName(), caller.getEntryPoint());
-                    if (dumped.add(caller)) dump(decomp, out, caller.getEntryPoint().getOffset(), "EEPROM_READER", 2000);
+                    if (dumped.add(caller)) dumpFunction(decomp, out, caller, "EEPROM_READER");
                 }
             }
             out.println("// ### EEPROM WRITE CALLERS (0x0802b8c0) ###");
@@ -83,7 +90,7 @@ public class AuditSelectedSubsystems extends GhidraScript {
                 Function caller = getFunctionContaining(r.getFromAddress());
                 if (caller != null) {
                     out.printf("//   write called from %s @ %s\n", caller.getName(), caller.getEntryPoint());
-                    if (dumped.add(caller)) dump(decomp, out, caller.getEntryPoint().getOffset(), "EEPROM_WRITER", 2000);
+                    if (dumped.add(caller)) dumpFunction(decomp, out, caller, "EEPROM_WRITER");
                 }
             }
 
