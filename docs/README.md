@@ -15,12 +15,12 @@ Some observations come from static analysis using Ghidra, `arm-none-eabi-objdump
 - [Open RE Gaps & Deep-Dive Checklist](open_gaps.md) — Known high-priority gaps; this list is not yet a proof of exhaustive coverage.
 - [App Features & Porting Matrix](app_features.md) — App-side product concepts; Genie v1 support remains unverified.
 
-- [Firmware Analysis Status](analysis_status.md) — Fresh Ghidra run, reproducibility details, byte-coverage snapshot and unresolved vector entry.
+- [Firmware Analysis Status](analysis_status.md) — Fresh Ghidra run, reproducibility details, listing coverage, tool versions and reproduction commands.
 - [Verified static data layout](data_layout.md) — Reset-time `.data`/`.bss` copy map, bounded switch table, numeric constants and locale table candidates.
 - [Address-base comparison](base_address_comparison.md) — Competing base imports, VTOR evidence, and absolute-pointer-root experiments.
 - [Factory/descriptor table analysis](pointer_table_analysis.md) — A 28-case Thumb dispatch and the conflicting implications of its data/callback pointers for the load address.
 - [Coverage triage](coverage_triage.md) — Byte accounting and the review workflow for unexplained ranges.
-- [App protocol catalog](protocol_catalog.md) — Candidate message IDs from exported app symbols, with limits clearly marked.
+- [App protocol catalog](protocol_catalog.md) — Candidate message IDs from exported app symbols, and original Genie wired Sync evidence.
 - [External memory analysis](eeprom_analysis.md) — Static read/write flow and the interrupt-mask timeout fault candidate.
 - [Recovery gate](recovery_gate.md) — Conditions that must pass before any custom firmware flash.
 

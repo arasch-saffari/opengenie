@@ -12,14 +12,14 @@
 | Best-supported static mapping | `0x08008000` | Strong code/data consistency; updater destination and actual device map unverified |
 | End Address | `0x0803C278` | Exclusive address under the current static mapping |
 | First image word | `0x20000400` | Candidate initial MSP; startup later loads `0x20020000`; MCU SRAM bounds remain unconfirmed |
-| Latest clean Ghidra listing | `931` functions / `98.82%` | 211,102 classified bytes; 2,522 remain unclassified; not semantic completeness |
+| Reference Ghidra listing | See [analysis status](analysis_status.md) | Coverage and reproducibility details |
 | Build Timestamp | `Mar 27 2019 13:18:01` | Embedded `v2.8.4` build date/time strings |
 | Full-file CRC32 | `0xae8f7ab6` | Trailing 4 bytes are `0x00000000` |
 
 ### Reset-time initialized data and other raw-image regions
 - File offsets `0x2b828..0x34277` (`0x8a50` bytes): exact reset-time initializer source copied to RAM `0x20000000..0x20008a4f`; it includes globals, tables and likely runtime resources whose finer semantics are still under review.
 - The 89-entry Thumb jump table at loaded `0x0802d088..0x0802d139`, the formatter's `10^0..10^24` doubles, and a 257-byte libc character-class table have bounded structural evidence.
-- 2,522 bytes remain unclassified in the current clean Ghidra run; see [coverage triage](coverage_triage.md) for the residual queue.
+See [coverage triage](coverage_triage.md) for the residual queue.
 
 The historical coarse entropy-window labels were based on the old `0x08020000` mapping and are not section boundaries; the reset copy loop now provides a stronger initializer span. See [verified static data layout](data_layout.md).
 
@@ -94,6 +94,6 @@ The subsystem roles below are interpretations of static code paths under the pro
 
 ### Display-driver candidate (`0x0802a900`–`0x0802af8c`)
 - Uses **FSMC Bank 1** (`0x60000000` command, `0x60010000` data via `A16` RS/DC) in 8-bit 8080 parallel mode to drive a **320×240 (`0x12c00` pixels) RGB565 TFT-LCD**.
-- Supports both **ILI9341** (`0x2C` Memory Write) and **ILI9325/SSD1289-style** (`0x22` Write GRAM) controllers, selected by a runtime flag at `0x200097e8`.
+- A branch controlled by `0x200097e8` selects `0x2c` or `0x22`. Those commands are consistent with ILI9341 and ILI9325/SSD1289-style controllers respectively. The controller part and board revisions remain unverified.
 
 > This legacy catalogue still displays `0x08020000`-based addresses. Translate by subtracting `0x18000` for the current static mapping, or prefer raw file offsets. Physical updater placement, several function boundaries and runtime roles remain unconfirmed.

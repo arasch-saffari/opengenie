@@ -2,7 +2,7 @@
 
 This document catalogs app strings and symbols interpreted as motion-control features. These are app-side product concepts, not verified Genie v1 capabilities or implementation recommendations. Strings alone do not prove protocol support, available hardware, safe operation or transferability.
 
-The catalog is based on features found in the official `com.manfrotto.move` app (`re/jadx_manfrotto/resources/res/values/strings.xml` and `libdevice.so` `syrp_protocol` symbols) and evaluates how each feature can be ported to the **Syrp Genie v1** in OpenGenie.
+The feature-design reference comes from `com.manfrotto.move` resources (`re/jadx_manfrotto/resources/res/values/strings.xml`) and `syrp_protocol` symbols in `libdevice.so`. See [transport evidence](protocol_catalog.md#original-genie-wired-sync) for the original Genie.
 
 ---
 

@@ -2,7 +2,7 @@
 
 > **Addressing note:** The address catalogue below retains legacy `0x08020000` labels. Current static evidence favors `0x08008000`; subtract `0x18000` from each legacy displayed address to obtain the equivalent address under that mapping. File offsets are unchanged. This translation does not confirm the physical updater target.
 
-The current clean runner at base `0x08008000` reports 931 functions and 98.82% listing/byte categorization, with 2,522 bytes still unclassified. The selected address catalogue below retains legacy `0x08020000` labels; subtract `0x18000` for corresponding addresses under the current static mapping. Prior project totals remain historical and are not authoritative. This is not a confirmed call graph or hardware map. See [analysis status](analysis_status.md), [address-base comparison](base_address_comparison.md), [verified static data layout](data_layout.md), and [coverage triage](coverage_triage.md).
+The [reference listing](analysis_status.md) records the current function inventory and its limitations. The selected catalogue below preserves historical addresses for raw-offset comparison. See [address-base comparison](base_address_comparison.md), [static data layout](data_layout.md), and [coverage triage](coverage_triage.md).
 
 ---
 

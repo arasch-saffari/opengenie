@@ -33,11 +33,11 @@ python3 scripts/scan_raw_candidates.py /path/to/Genie_v2.8.4.bin --base 0x080080
 
 For Ghidra setup and the analysis scripts, see [`scripts/README.md`](scripts/README.md).
 
-The current [analysis status](docs/analysis_status.md) reports 98.82% byte/listing coverage at base `0x08008000`; this is not semantic completeness, and 2,522 bytes remain unclassified across 886 ranges. The [verified static data layout](docs/data_layout.md) documents the reset-time RAM initializer, validated switch, locale, calendar and numeric tables, fault-handler literal pool, parser/status callbacks, initialized callback roots, build strings, and remaining gaps. The [app protocol catalog](docs/protocol_catalog.md) lists app-side symbol candidates and explicitly separates them from Genie v1 support.
+The [reference run](docs/analysis_status.md) records the current Ghidra listing coverage and how to reproduce it. The [static data layout](docs/data_layout.md) documents the reset-time initializer and validated table candidates. The [protocol catalog](docs/protocol_catalog.md) records native app evidence and the original Genie's [wired Sync starting points](docs/protocol_catalog.md#original-genie-wired-sync).
 
 ## Current status
 
-At base `0x08008000`, the reset vector resolves to startup code at file offset `0x19b54`, and the startup sequence initializes `.data`/`.bss` before application initialization. The physical updater placement, exact MCU/SRAM map, and runtime launch path still require confirmation before implementation.
+At base `0x08008000`, the reset vector resolves to startup code at file offset `0x19b54`, and the startup sequence initializes `.data`/`.bss` before application initialization. The physical updater placement, exact MCU/SRAM map, and runtime launch path still require confirmation. The [open gaps](docs/open_gaps.md#next-review-order) prioritize board identity and recovery, motor and feedback, and wired Sync.
 
 ## License
 

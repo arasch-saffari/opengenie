@@ -39,7 +39,7 @@ Mode/register observations below come from the current Ghidra interpretation. Co
 | Pin(s) | Bitmask | Mode | Function / Evidence |
 | --- | --- | --- | --- |
 | `PB8`–`PB14` | `0x7f00` | Output (`Mode=1`) | Motor driver control signals (enable, direction, microstepping; `0x08025f60`) |
-| `PB10` | `0x0400` | Output | Motor driver enable/active line (`GPIO_WriteBit(GPIOB, 0x400, 1)` in `0x08025ae8`, `0x08025d80`, `0x08026398`, `0x08026570`, `0x08026b08`, `0x08026e70`) |
+| `PB10` | `0x0400` | Output | Candidate motor driver control, with unverified polarity (`GPIO_WriteBit(GPIOB, 0x400, 1)` in `0x08025ae8`, `0x08025d80`, `0x08026398`, `0x08026570`, `0x08026b08`, `0x08026e70`) |
 | `PB14` | `0x4000` | Alternate Function (`AF1`) | `TIM1_CH2N` (`GPIO_PinAFConfig(GPIOB, 0xe, 1)` in `0x08025f60`) — motor PWM/step pulse output |
 
 ### `GPIOC` (`0x40020800`) & `GPIOE` (`0x40021000`)
@@ -65,20 +65,20 @@ Mode/register observations below come from the current Ghidra interpretation. Co
 
 ## 3. Candidate external EEPROM map (`I2C1`; capacity/part not confirmed)
 
-Mapped from all callers of `FUN_0802b708` (read) and `FUN_0802b8c0` (page-aligned write):
+Candidate roles based on inspected references to `FUN_0802b708` (read) and `FUN_0802b8c0` (page-aligned write):
 
 | Address Range | Size | Purpose | Functions |
 | --- | --- | --- | --- |
 | `0x0000` | `0x58` (88 B) | System / device settings | `0x0802780c`, `0x08027850` |
 | `0x0080` | `0x64` (100 B) | Extended settings | `0x08027958` |
 | `0x0100` | `0x40` (64 B) | Preset slot allocation table | `0x08027980`, `0x08027a30` |
-| `0x0180` | `0x4c` (76 B) | **Factory hardware / motor pinout & calibration struct** (Read-Only!) | `0x08027888`, `0x080278a4` |
+| `0x0180` | `0x4c` (76 B) | Candidate hardware/calibration data. Stock code reads and writes this range; contents and write conditions are open. | `0x08027888`, `0x080278a4` |
 | `0x0200`–`0x0500` | `0x60` (96 B) each | Fixed / built-in preset slots (`0x80` stride) | `0x0802974c`–`0x080298fc` |
 | `0x0580 + slot * 0x80` | `0x60` (96 B) each | User preset slots | `0x080278cc`, `0x08027980` |
 
 ## 4. Motor-control code observations
 
 From `0x08025f60`, `0x08025ae8`, `0x08026248`, `0x08026398`, `0x08026570`, and `0x08026b08`:
-- The motor driver receives both a **step/PWM frequency** via `TIM1` (`PB14` / `TIM1_CH2N`) and an **analog reference voltage** via `DAC1` (`PA4`).
+- The code configures a candidate pulse output via `TIM1` (`PB14` / `TIM1_CH2N`) and a candidate analog reference via `DAC1` (`PA4`). The physical connection to the motor driver remains unverified.
 - At low speeds (`uVar5 <= 0x7ff8`), `TIM1->PSC` is adjusted directly; above `0x7ff8`, the prescaler/period scales by `100x` to cover very slow time-lapse intervals.
-- Direction, enable, and stepping modes are controlled via `GPIOB` (`PB8`–`PB14`).
+- The code configures `GPIOB` (`PB8`–`PB14`) and writes several of those pins. Direction, enable and stepping mode remain candidate roles.

@@ -13,14 +13,13 @@ Exact flash sectors, total capacity, bootloader bounds and whether this binary m
 
 ## 2. USB Flash Drive Update Mechanism
 
-- Project notes report that the factory bootloader updates the application from a **FAT32-formatted USB drive** via the side port; this behavior has not been re-tested in the current analysis.
-- Holding **Back + OK** while powering on is reported to enter the updater. The precise update format, target address and recovery behavior remain unverified.
-- `Genie_v2.8.4.bin` is a **raw unencrypted binary** with no proprietary file header and no appended 32-bit CRC trailer (the last 4 bytes are `0x00000000`).
+- The [Syrp Genie v2.8.1 user manual, §14](https://www.lensrentals.com/product-assets/6ae4ce6c-9e2f-4d82-bf02-e46ac3c0a8ed/Genie%20User%20Manual%20v2.8.1pdf.pdf#page=25) documents updating the original Genie from a FAT32 USB drive with the Back and OK buttons. It says an update clears presets and settings. This is manufacturer documentation for a stock update. Actual-board recovery, validation and the flash destination remain unverified.
+- The supplied file has a vector-like prefix, directly decodable Thumb instructions, and four trailing zero bytes. Its full-file CRC32 is `0xae8f7ab6`. These observations leave the updater's integrity checks and any file-format requirements unresolved.
 - Static-analysis findings: code writes `0x08008000` to `SCB->VTOR`; another path appears to write `0x4555` to `RTC_BKP_DR2`. The supplied image itself contains a vector-like table at its start and later sets VTOR to `0x08008000`; the relationship between this image and the physical boot/update flow remains unverified. See [address-base comparison](base_address_comparison.md).
 
 ## 3. Custom Firmware Safety & Recovery
 
 Current status: no custom flash is authorized. The USB updater has not been tested on the physical unit. See the explicit [recovery gate](recovery_gate.md) before attempting any firmware update.
 
-- **Before flashing custom firmware via USB:** The presumed factory bootloader region is absent from `Genie_v2.8.4.bin`. Do not choose an application link address or vector layout until the actual bootloader launch path and MCU are confirmed. The candidate first vector word does not currently point to recognizable reset initialization; see [open gaps](open_gaps.md).
+- **Before flashing custom firmware via USB:** The presumed factory bootloader region is absent from `Genie_v2.8.4.bin`. Do not choose an application link address or vector layout until the actual bootloader launch path and MCU are confirmed. The reset vector resolves to recognizable startup code under the current static mapping. Verify the actual bootloader launch path separately. See [open gaps](open_gaps.md).
 - **Recovery requirement:** Do not rely on USB or SWD recovery until it has been practically verified on the actual board revision. SWD pads, pinout, protection state and usable recovery path are not yet confirmed. See [recovery gate](recovery_gate.md).

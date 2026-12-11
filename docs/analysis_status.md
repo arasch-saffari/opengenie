@@ -1,30 +1,41 @@
 # Firmware analysis status
 
-## Current controlling analysis snapshot (2026-12-11, latest clean runner)
+## Reference run at `0x08008000` (2026-12-11)
 
-The strongest static mapping is now **base `0x08008000`**, replacing the older `0x08020000` working hypothesis. This is supported by coherent startup code at raw offset `0x19b54`, a later `SCB->VTOR = 0x08008000` write, valid Newlib digit-table pointers at raw offsets `0x2b3ea` and `0x2b3fb`, and 22/22 factory descriptor records whose first four words are in-image Thumb pointers and whose fourth word exactly matches the paired factory callback. This is strong static evidence, not yet proof of the updater's physical flash destination or board revision.
+The reset routine, `SCB->VTOR` write, Newlib digit tables and factory descriptor/callback pairs support this static mapping. Startup copies 35,408 bytes from file offsets `0x2b828..0x34277` into RAM at `0x20000000..0x20008a4f`, then clears BSS through `0x2000b167`. The physical updater destination and actual MCU remain open. See [address comparison](base_address_comparison.md).
 
-A clean run of `scripts/run_ghidra.sh` with base `0x08008000`, project `OpenGenieV1Base08000Evidence62`, and the current classifier scripts completed without script errors. Image SHA-256 remains `44633beddd4052cc2c8371424a485c3014df77911cc5300c1c98204e170db11d`. The reproducible clean-runner export reports **938 functions, 59,521 instructions / 156,754 instruction bytes, 54,669 defined-data bytes, 211,423 unique classified bytes (98.97%), and 2,201 unclassified bytes across 868 ranges**. All 97 candidate vector words, the 89-entry TBH table, locale/decimal tables, reset-time initializer bytes, 30-word fault-handler literal pool, calendar lookup tables, parser identifier/callback metadata, two initialized callback roots, build strings, the callback-iterator code candidate, the bounded three-entry numeric multiplier table, five referenced camera-interface option labels, a bounded 16-entry byte lookup, two object function-pointer values, and the bounded format-string halfword table are represented. The word at raw offset `0x184` and exact MCU IRQ naming remain open. These are byte/listing metrics, not semantic completeness. Reopening/reanalyzing projects yields different totals; this report uses the reproducible clean-runner state only.
+Both runs use the same 213,624-byte `Genie_v2.8.4.bin` (SHA-256 `44633beddd4052cc2c8371424a485c3014df77911cc5300c1c98204e170db11d`), Ghidra 12.2, OpenJDK 25.0.5.1, the Binary Loader and `ARM:LE:32:Cortex` with Thumb mode set before analysis. The runner and classifiers are at commit `b67d3bf`. The local `run_manifest.json` records the exact headless command and script hashes.
 
-Reproduce this snapshot with:
+| Run | Functions | Instruction bytes | Defined data bytes | Classified bytes | Unclassified bytes / ranges |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Automatic analysis and listing export | 899 | 148,996 | 17,390 | 166,386 (77.89%) | 47,238 / 907 |
+| Full classifiers and focused audits | 938 | 156,768 | 54,669 | 211,437 (98.98%) | 2,187 / 866 |
+
+The final listing has 59,526 instruction starts. The full run accounts for every byte in the reset-copied source span as part of the RAM initializer. Many fields in that span are still unknown. Listing coverage tracks code/data entries in Ghidra. Record execution paths, peripheral behavior and field semantics independently.
+
+GNU ARM objdump 2.47.20260726 matched all 1,479 selected instruction starts across 25 function bodies in the automatic listing's gaps, covering 3,490 bytes. That comparison leaves 1,849 instruction starts in those gaps outside its selected bodies. The corrected focused reports include reset entry `0x08021b54` and EEPROM write wrapper `0x0800f8a4`. The 14 bytes in the two orphan math blocks have consistent Thumb boundaries and branch targets. Their incoming roots remain open.
+
+### Reproduce
+
+Run from the repository root with the local firmware image and the Ghidra, Java, Python and GNU ARM tools described in the [script guide](../scripts/README.md).
 
 ```sh
-OPENGENIE_OUTPUT_DIR="$PWD/analysis/generated/base_08008000_final62" scripts/run_ghidra.sh Genie_v2.8.4.bin 0x08008000 OpenGenieV1Base08000Evidence62
+mkdir -p analysis/generated
+run_dir="$(mktemp -d "$PWD/analysis/generated/compare.XXXXXXXX")"
+OPENGENIE_OUTPUT_DIR="$run_dir/full" scripts/run_ghidra.sh Genie_v2.8.4.bin 0x08008000 OpenGenieReviewed
+OPENGENIE_OUTPUT_DIR="$run_dir/listing" scripts/run_ghidra.sh --listing-only Genie_v2.8.4.bin 0x08008000 OpenGenieListing
+python3 scripts/crosscheck_thumb_objdump.py Genie_v2.8.4.bin "$run_dir/full" --base 0x08008000 \
+  --fresh-gaps "$run_dir/listing/ghidra_unclassified_ranges.csv" \
+  --objdump "$(command -v arm-none-eabi-objdump)" --summary-only --output "$run_dir/thumb_crosscheck.json"
+python3 scripts/triage_unclassified.py Genie_v2.8.4.bin "$run_dir/full/ghidra_unclassified_ranges.csv" \
+  --base 0x08008000 --output "$run_dir/unclassified_triage.csv"
 ```
 
-Reset code proves the full 35,408-byte source span at file offsets `0x2b828..0x34277` is copied into RAM `0x20000000..0x20008a4f`; BSS is then zeroed through `0x2000b167`. This accounts for the previously largest unclassified interval as reset-time initialized data, while individual object semantics continue to be documented. Further verified structures include an 89-entry Thumb TBH table, 25 `10^0..10^24` and five extended binary64 powers used by numeric formatting, calendar offset/month-length tables, and a decimal-separator/257-byte character-class table. See [verified static data layout](data_layout.md). Current unresolved byte inventory is 2,201 bytes across 868 ranges; the largest is 20 bytes at `0x08033730`, followed by 10-byte all-zero ranges at `0x08031aee`, `0x08031bde`, `0x08031cfa`, `0x08031da2`, and `0x08031dfe`. The 22-byte orphan sign-adjustment helper block at `0x08008500` is now decoded as eight validated Thumb instructions that share the tail at `0x08008516`; no incoming call or pointer root is known, so reachability and precise function boundary remain open. The former 19-byte range at `0x080332fd` is now classified as three alignment bytes and two referenced binary64 signed-zero constants (`+0.0`, `-0.0`) bounded by formatter indexing. The former 24-byte gap at `0x08031984` now contains a validated 16-entry lookup table, with its adjacent eight zero bytes still unclassified; 8 bytes of the gap at `0x08033020` are classified as two referenced Thumb function-pointer values, while adjacent zeros remain open. The 31-byte gap at `0x080327bd` is classified as five referenced labels plus exact zero-valued separators, the earlier gap at `0x080335e8` is partly classified as a three-entry multiplier table, the format helper table at `0x080335f4` is bounded to 17 halfwords with adjacent locale name bytes separately marked, and the nine-space setting label at `0x080325c0` is typed while ten following zeros remain open. The 97-byte zero run following `NaN\0` has been byte-classified but its purpose remains unknown. The vtable-rooted function at `0x08026374` accounts for a former 170-byte gap (67 starts / 166 bytes, GNU objdump exact). A callback-iterator candidate at `0x0802f6d8` accounts for another 66-byte gap; all 26 starts / 60 body bytes match GNU objdump. The callback-iterator candidate and initialized callback roots have explicit firmware data references; execution-specific reachability still needs runtime confirmation. The parser null-return stubs and status null-return callbacks match GNU objdump exactly. The former 18-byte special-value block at `0x080333d8..0x080333e9` is fully typed as LF/NUL plus `INF`, `inf`, `NAN`, and `nan` strings validated against six literal pointers. The duplicate `r12` setup-stub pair at `0x08008980` is now decoded as six validated instructions sharing the helper tail at `0x08008994`; neither entry has a known root. The seven-string literal batch at `0x08031e50`, `0x08031c48`, `0x080320d4`, `0x080326bc`, `0x08032fe8`, and `0x08033210` is byte- and caller-validated. The four-word numeric format descriptor at `0x0802d430` is bounded by five exact code reads and contains the hex-digit pointer, `0x7fefffff`, and two special-string pointers.  The `Test\0` label at `0x080329b0` is typed from two call sites; adjacent zero fields remain unclassified. The 12-byte literal pool at `0x08013304..0x0801330f` is validated by five reads in `Crosschecked_80131e4`: two SRAM addresses and the unresolved constant `0x60010000`; the preceding NOP is a function-end alignment byte. The 16-byte region at `0x08031a3c..0x08031a4b` is now typed as a probable battery-object C++ vtable: two zero prefix words and two method pointers, including a one-instruction null method rooted by this table. The 12-byte gap at `0x0802f064` is now decoded as an unrooted callback-iterator wrapper: it loads the Thumb function pointer `0x08030fe9`, tail-branches to `0x0802f6d8`, and is followed by a NOP and its literal. The four-byte `E-T\0` label at `0x08033274` is validated from a UI-builder reference; eight preceding zero bytes stay open. The `On\0` and `HDR\0` camera-mode labels at `0x08031b58` and `0x08031b5c` are validated against three and one caller references respectively; adjacent zero bytes remain open. The `Mode\0` label at `0x08031cd0` is validated from two references; six surrounding zero bytes remain open. The strings `0.4\0` and `2.5\0` at `0x08031d40` and `0x08031d44` are verified against their exact caller references; three preceding zero bytes remain open. Two probable settings-related C++ vtables at `0x08031f30` and `0x08031f70` are now bounded and rooted from their constructors; each contains two zero prefix words and seven method pointers to instruction starts. Three bytes before each address point remain unresolved as possible string-tail padding. Three further constructor-rooted seven-method tables at `0x080320dc`, `0x0803253c`, and `0x080329b8` have verified two-DWORD zero prefixes and seven pointers each to decoded instruction starts. A constructor-rooted six-method table at `0x08033054..0x08033073` has three constructor stores and six verified instruction-target pointers. Three preceding zero bytes remain unresolved. A literal pool at `0x0802f182..0x0802f18b` is typed as an alignment NOP and two code-referenced DWORDs: pointer `0x08033310` (whose initialized value is SRAM address `0x20008394`) and Thumb pointer `0x0802f065`. The callback wrapper target remains a candidate with unproven runtime reachability. The ten-byte gap at `0x08008bea..0x08008bf3` is decoded as two alignment NOPs around an unrooted two-instruction sign-bit toggle entry that branches into shared code at `0x08008bf8`; its exact instruction boundaries match GNU objdump. The heuristic queue is at ignored `analysis/generated/base_08008000_final62/unclassified_triage.csv`. The fourteen strings in the vector fault report at `0x08032b58..0x08032c3b` are now byte-classified as formats: all 14 pool entries load their exact NUL-terminated text and reach the same formatter, and 22 zero bytes between strings are verified alignment/separators. This corrected competing Ghidra Thumb decoding at those addresses. The six-byte code-shaped island at `0x0800c29e..0x0800c2a3` now has validated NOP/BX LR/NOP boundaries (GNU objdump agrees), but no root; its following four zero bytes remain unknown. The pool at `0x0802dd3e..0x0802dd47` is now typed as an alignment NOP and two DWORDs read at four LDR sites; pointed-to semantics remain open. Five additional labels (`Edit`, `Save`, `Help`, `Sony`, `PASS`) plus `GMT\0` and the date-format slash delimiter are exact-byte and caller-reference validated; adjacent zero bytes were left open.
-
-The earlier sections below preserve historical analyses at other bases and older analysis states; their counts and conclusions do not supersede this snapshot. Cross-base address values must be compared by raw file offset. No custom firmware has been built or flashed.
-
-
-Fresh firmware runs and address-model re-exports were reviewed on **2026-12-10**; the native app protocol Ghidra analysis completed through **00:40 UTC**. The header-accessor probe did not resolve header fields. This records the state of analysis, not a claim that the firmware or protocol is completely understood.
-
-
-Evidence62 additionally validates four fault-handler label pointers and their logger calls, 11 isolated LDR-referenced literal-pool DWORDs with seven preceding NOPs, and three caller-rooted `BX LR`/NOP callbacks. The three callbacks are directly rooted by pointer literals; invocation behavior is still context-dependent. The 11 pool words are bounded by exact LDR reads, but several pointed-to values (including `0x20400001`) remain semantically unresolved. The residual triage is 560 short gaps (1,120 bytes), 285 mostly-zero ranges (1,061 bytes), and 23 mixed-byte ranges (20 bytes); the sole P2 range is 20 bytes at `0x08033730..0x08033743`, with 2,181 bytes in P3 ranges. The aligned 57-pointer run at `0x08033744..0x08033827` was re-audited against Evidence62: all targets are instruction starts, 42 are function entries, and there is no incoming reference to the run base. Its role remains unknown.
+Local reference artifacts are in `analysis/generated/reference-2026-12-11*`. Evidence62 (98.97%) is an earlier successful snapshot. Evidence63 and Evidence64 encountered individual script errors. Evidence64 produced the same byte totals as the corrected full run, with an incomplete math-block validation. Those runs predate the new manifest and output validation.
 
 ## Historical `0x08020000` analysis state (preserved for comparison)
 
-## Input and analysis setup
+### Input and analysis setup
 
 - Input name: `Genie_v2.8.4.bin` (213,624 bytes)
 - SHA-256: `44633beddd4052cc2c8371424a485c3014df77911cc5300c1c98204e170db11d`
@@ -33,13 +44,11 @@ Evidence62 additionally validates four fault-handler label pointers and their lo
 - Processor language: `ARM:LE:32:Cortex`
 - Raw Binary Loader base supplied for the historical experiment: `0x08020000` (superseded static model)
 - `TMode` set on the imported executable block before analysis
-- Runner: `scripts/run_ghidra.sh`; all configured classifier/audit post-scripts plus the Thumb-mode pre-script completed without script errors in the clean run.
-- Reproduction command: `OPENGENIE_OUTPUT_DIR="$PWD/analysis/generated/base_08008000_final59" scripts/run_ghidra.sh Genie_v2.8.4.bin 0x08008000 OpenGenieV1Base08000Evidence59`.
-- Stock XAPK SHA-256: `012a3415545a3c0a6c91f059b0737d57d5609a61f0fdeaa1f05d7d3ae4f4a378`.
+- Local APKPure XAPK SHA-256: `012a3415545a3c0a6c91f059b0737d57d5609a61f0fdeaa1f05d7d3ae4f4a378`. Publisher signing provenance has not been established here.
 
 The historical raw-loader experiment mapped one 213,624-byte block from `0x08020000` through `0x08054277`. The current supported static mapping is `0x08008000` through `0x0803c277`; neither raw-loader base by itself proves the updater's physical destination.
 
-## Fresh-import coverage snapshot
+### Fresh-import coverage snapshot
 
 This snapshot uses the earlier `0x08020000` raw-loader base hypothesis. A separate comparison at `0x08000000` and pointer-root experiments changed the coverage totals; see [address-base comparison](base_address_comparison.md) before interpreting these metrics.
 
@@ -53,7 +62,6 @@ The final Ghidra inventory reports:
 
 Every byte in the imported raw block is marked executable by the loader. That flag does not mean every unclassified range contains code. The largest unclassified range is `0x0804b61e`–`0x080541ff` (35,810 bytes), which overlaps the previously suspected font/icon and initialization-data region. Many other gaps are interspersed with code and need case-by-case review. The byte-range report is generated locally at `analysis/generated/ghidra_unclassified_ranges.csv`.
 
-The raw-byte triage pass describes each gap but does not promote it to a code/data finding. In Evidence59, the 884 residual ranges are 570 short gaps of at most four bytes, 275 mostly-zero candidates and 39 mixed-byte ranges; 44 ranges are at least eight bytes and the largest is 20 bytes. These labels remain heuristics, not classifications. Reproduce the queue with `scripts/triage_unclassified.py`; the current ignored report is `analysis/generated/base_08008000_final59/unclassified_triage.csv`. A comparison with Evidence58 finds no previous instruction starts inside current residual ranges.
 
 A byte-for-byte comparison of the existing annotated project and fresh import confirmed the same loaded image SHA-256 (`44633bed…db11d`). All 542 fresh function entries and all 30,031 fresh instruction addresses are present in the existing project. The existing project adds 229 function definitions, 11,570 instruction addresses (30,016 bytes), and 2,976 defined-data bytes; its listing accounts for 57.01% of the image. Of its additional functions, 154 have at least one call reference and 75 have none. This explains the count difference as additional analysis state, but does not validate those extra definitions as code. Review the extra ranges and references before treating the older listing as authoritative. Reproduce the comparison with `scripts/compare_ghidra_audits.py`; local outputs are in `analysis/generated/audit_comparison/`.
 
@@ -63,9 +71,9 @@ An independent GNU Thumb decode matched all 13,044 instruction starts in the 179
 
 For comparison only, adding those 29,340 disjoint cross-decoded bytes to the fresh listing produces provisional extended accounting of 118,125 / 213,624 bytes (55.30%), leaving 95,499 bytes unexplained. The official fresh-import metric remains 41.56%; keep the separate basis visible in reports.
 
-## Boot and vector finding
+### Boot and vector behavior under the historical mapping
 
-With the working base, file offset `0x0000` contains `0x20000400`; offset `0x0004` contains `0x08021b55`. Ghidra decompiles the target `0x08021b54` as a short helper that stores the bitwise complement of a 16-bit value at `param_1 + 0x14`. It is not recognizable reset initialization. The first words may not be the active vector table, or the factory bootloader may use another launch path. Keep boot entry, vector layout, exact MCU and SRAM map open.
+Under the discarded `0x08020000` mapping, file offset `0x0000` contains `0x20000400`; offset `0x0004` contains `0x08021b55`. Ghidra decompiles the target `0x08021b54` as a short helper that stores the bitwise complement of a 16-bit value at `param_1 + 0x14`. It is not recognizable reset initialization. The first words may not be the active vector table, or the factory bootloader may use another launch path. Keep boot entry, vector layout, exact MCU and SRAM map open.
 
 The string audit found no direct Ghidra data references to the selected UI strings in the fresh import. The raw scanner also found no raw 32-bit word byte patterns equal to the selected string addresses. These negative results do not prove the strings are unused; pointer tables, offsets, computed addresses and missed data references remain possible.
 
@@ -96,10 +104,8 @@ No device-side recovery test was performed. No SWD programmer is available, and 
 Generated reports and the Ghidra project are ignored by Git. Recreate them with:
 
 ```sh
-scripts/run_ghidra.sh /path/to/Genie_v2.8.4.bin 0x08008000 OpenGenieV1Base08000
 python3 scripts/analyze_vectors.py /path/to/Genie_v2.8.4.bin --base 0x08008000
 python3 scripts/scan_raw_candidates.py /path/to/Genie_v2.8.4.bin --base 0x08008000
-python3 scripts/triage_unclassified.py /path/to/Genie_v2.8.4.bin analysis/generated/base_08008000_clean/ghidra_unclassified_ranges.csv --base 0x08008000
 python3 scripts/extract_protocol_candidates.py re/arm64_libs/lib/arm64-v8a/libdevice.so
 ```
 

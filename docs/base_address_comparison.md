@@ -6,12 +6,12 @@ The older comparison below covers only `0x08000000` and `0x08020000`; a third, m
 
 - The reset word `0x08021b55` maps to file offset `0x19b54`, where startup code sets up `.data`/`.bss`, loads an initial stack value from `0x20020000`, and proceeds into initialization. This resolves the earlier “reset vector points to helper” concern, which came from the wrong base.
 - A later initializer explicitly writes `0x08008000` to `SCB->VTOR`.
-- Newlib's uppercase and lowercase digit lookup pointers resolve to exact `0123021789ABCDEF\0` and `0123021789abcdef\0` tables at file offsets `0x2b3ea` and `0x2b3fb`.
+- Newlib's uppercase and lowercase digit lookup pointers resolve to exact `0123456789ABCDEF\0` and `0123456789abcdef\0` tables at file offsets `0x2b3ea` and `0x2b3fb`.
 - All 22 factory descriptor pointers resolve to vtable-like records. Each record's first four words are odd Thumb pointers into the mapped image, and its fourth word equals that descriptor's paired factory callback (22/22).
 
 Together these checks are mutually reinforcing static evidence. They favor `0x08008000` over the previous models, but do not prove the updater's programmed address, physical flash layout, hardware revision, or runtime path. Treat the older sections below as historical experiments and reinterpret them through this third base. Continue comparing by raw file offset.
 
-Latest reproducible clean runner (2026-12-10, project `OpenGenieV1Base08000Evidence33`): 931 functions, 59,593 instructions / 156,890 instruction bytes, 54,196 defined-data bytes, 211,102/213,624 classified bytes (98.82%), and 2,522 unclassified bytes across 886 ranges. The export includes validated reset-time data initialization, 97 vector words, the bounded 89-entry TBH table, locale/ctype, decimal powers, the 30-word fault literal pool, calendar lookup tables and the callback-iterator code candidate. The word at `+0x184` and exact physical updater target remain open. See [analysis status](analysis_status.md), [verified data layout](data_layout.md) and [coverage triage](coverage_triage.md).
+The [reference run](analysis_status.md) records the current listing and the unresolved physical updater target. Earlier imports are retained below as historical experiments.
 
 ## Historical `0x08000000` / `0x08020000` comparison
 
@@ -51,22 +51,25 @@ Seeding functions from all of these candidate pointers in a separate `0x08000000
 The isolated projects and exports are local under `analysis/local/` and `analysis/generated/base_08000000/`, `analysis/generated/pointer_seed_pass_v2/`, and `analysis/generated/pointer_seed_app_base/`. They remain ignored by Git. Reproduce pointer-root experiments with `SeedAbsoluteThumbPointers.java` only in a disposable project:
 
 ```sh
-analyzeHeadless analysis/local OpenGeniePointerExperiment \
+mkdir -p analysis/local analysis/generated
+experiment_project="$(mktemp -d "$PWD/analysis/local/pointer-experiment.XXXXXXXX")"
+experiment_reports="$(mktemp -d "$PWD/analysis/generated/pointer-experiment.XXXXXXXX")"
+OPENGENIE_OUTPUT_DIR="$experiment_reports" analyzeHeadless "$experiment_project" OpenGeniePointerExperiment \
   -import Genie_v2.8.4.bin -loader BinaryLoader \
   -loader-baseAddr 0x08000000 -processor ARM:LE:32:Cortex \
-  -overwrite -scriptPath scripts/ghidra \
+  -scriptPath scripts/ghidra \
   -preScript SetThumbMode.java \
   -preScript SeedAbsoluteThumbPointers.java 0x08000000 3 \
   -postScript AuditCoverage.java
 ```
 
-## Reset/vector ambiguity remains
+## Reset/vector interpretation under the older mappings
 
 File offset `0x0000` contains `0x20000400`; offset `0x0004` contains `0x08021B55`. Under a `0x08020000` mapping the target is file offset `0x1B54`, which disassembles as a short `mvns; uxth; strh; bx lr` helper. Under a `0x08000000` mapping the same vector value targets file offset `0x21B54`, which is `pop {r3,r4,r5,pc}`. Neither interpretation is a recognizable reset entry. The zero-offset words therefore remain only vector-like data until the bootloader launch path is identified.
 
 ## Required resolution evidence
 
-- Obtain a read-only dump or trustworthy map of the actual bootloader vector table at `0x08008000` and determine how it launches the application.
+- Obtain a read-only dump or trustworthy updater map to locate the bootloader, application vector table and launch path on the actual device.
 - Inspect the updater container/target address and compare its payload mapping with the exact board revision.
 - Trace the absolute-pointer table's consumers and distinguish bootloader API entries from app-local function pointers.
 - Preserve each base run as a separate analysis project; compare functions, instructions, xrefs and data by file offset, not just displayed address.

@@ -83,7 +83,7 @@ The ARM64 implementations in `libdevice.so` resolve part of the header layout (s
 |---|---|---|
 | `0–1` | Writer instantiations store the compile-time message ID with a 16-bit store at the header base; reader validators load a 16-bit value at the base and compare it with the same ID. The ARM64 ELF is little-endian, so the ID is little-endian `uint16`. | High for the app's native framing; still cross-check against a packet capture. |
 | `2` | The inspected writer initializes a zero-filled 4-byte header and does not assign a meaning to this byte in the constructor path examined. | Meaning unresolved; do not assume it is always reserved or zero for every writer path. |
-| `3[1:0]` | `message_header::message_type()` loads byte 3 and masks with `0x03` (`0x416304–0x416350`). The setter reads byte 3, clears mask `0xfc`, ORs in the enum value, then writes byte 3 (`0x3faaa8–0x3fac84`). | High: two low bits encode the type; upper six bits are preserved as opaque options. |
+| `3[1:0]` | `message_header::message_type()` loads byte 3 and masks with `0x03` (`0x416304–0x416350`). The setter reads byte 3, keeps its upper six bits with `AND 0xfc`, ORs in the enum value, then writes byte 3 (`0x3faaa8–0x3fac84`). | High: two low bits encode the type; upper six bits are preserved as opaque options. |
 
 Reader template instantiations dispatch type values `0`, `1`, `2`, `3` to the corresponding read, notify, write, and error payload template slots. This identifies the code-level categories but does not independently establish public protocol naming or compatibility with Genie v1. A concrete validator for ID 22 checks total message length against `4 + sizeof(payload)` for types 0–2, uses a fixed total of 8 bytes for type 3, and rejects other types; its write payload accessor begins at byte 4. This is native app behavior, not a complete specification for all IDs.
 
@@ -99,7 +99,19 @@ objdump -d --start-address=0x416304 --stop-address=0x416354 re/arm64_libs/lib/ar
 
 The BLE chunker/assembler code contains candidate per-chunk sequence state and different first/subsequent chunk overhead handling, but decompiler output alone does not establish exact wire byte meanings or all malformed/reorder cases. Treat chunk framing and UUID values as unresolved pending instruction-level validation and captures.
 
-The Java `DeviceType` enum includes `SyrpGenie` along with other Syrp and Manfrotto products. This proves that the app's type enum has a Genie value; it does not prove that the Genie v1 hardware has a BLE radio or that the current protocol implementation is reachable for that device. A protocol compatibility target and transport remain undecided.
+The Java `DeviceType` enum includes distinct `SyrpGenie` and `SyrpGenieOne` values. Syrp's published Manfrotto Motion compatibility list includes Genie One and other models. The original Genie (SY0030-0001) is absent from that list. Manfrotto advertises Bluetooth app control on the Genie One product page. These sources narrow the project's compatibility target. The original Genie's radio hardware and any indirect app-driven behavior remain open. [Manfrotto Motion compatibility](https://apps.apple.com/us/app/manfrotto-motion/id1566807793) · [Original Genie](https://www.manfrotto.com/global-en/genie-sy0030-0001/) · [Genie One](https://www.manfrotto.com/global-en/genie-one-sy0060-0001/)
+
+## Original Genie wired Sync
+
+The original Genie's product page lists compatibility with the first-generation Genie Mini. Trace the stock firmware's wired transport first. Under static mapping `0x08008000`:
+
+| Evidence | Interpretation |
+| --- | --- |
+| `0x08014374` passes pin index 3 and alternate function 7 to the GPIO AF helper. The block at `0x08014386`–`0x080143ae` passes `0x2580` to the serial initialization path. | Candidate `PA3`/USART2 receive configuration at 9,600 baud. Verify the register writes and physical routing. |
+| Direct calls to `0x080143f0` at `0x080197ea`, `0x0801a232` and `0x0801aac0`. | Entry points for tracing the candidate bit-banged transport and its modes. |
+| References at `0x08014f4a` and `0x08014f62` to the Genie Mini battery and firmware display labels. | Start from the value sources in `0x08014eb0` and follow them back to the transport. The labels establish display paths, with no wire format implied. |
+
+The entries come from the verified Ghidra listing and the serial setup from GNU Thumb disassembly. Use the [reference run](analysis_status.md) to reproduce them. Connector pinout, logic levels, message boundaries and field meanings require further evidence.
 
 ## Next analysis items
 
@@ -107,4 +119,4 @@ The Java `DeviceType` enum includes `SyrpGenie` along with other Syrp and Manfro
 - Trace device selection and model-specific feature gates from app UI/controller into `libdevice.so`.
 - Map message IDs to concrete payload fields, widths, signedness, byte order, optionality and limits; record unknown fields explicitly.
 - Capture traffic only if a real compatible device/transport is available; preserve raw captures and identify device/app versions.
-- Compare candidate messages against the Genie v1 firmware's serial/sync paths. Do not equate this app protocol with the device's wired sync protocol.
+- Trace read/write paths for the original Genie and compare with a stock Sync capture before attributing any app-side ID to it.
