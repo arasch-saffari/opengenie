@@ -10,6 +10,7 @@ Some observations come from static analysis using Ghidra, `arm-none-eabi-objdump
 - [Current GPIO observations & safety notes](pinout_complete.md) — Partial static observations; physical pin roles remain unverified.
 - [Selected firmware function map](function_map.md) — Selected static-analysis candidates; coverage counts and project comparison are in the analysis status.
 - [MCU candidates](mcu_candidates.md) — Clock, vector and memory evidence for the STM32F2 shortlist.
+- [Offline menu and About screen](offline_menu.md) — Traced Settings navigation, Sync labels, and host fixtures.
 - [Hardware & Pinout Map](hardware.md) — Current peripheral hypotheses and evidence references.
 - [Bootloader & Flashing](bootloader.md) — Unverified bootloader and flash-layout hypotheses.
 - [Safety & Anti-Bricking Guide](safety_and_bricking.md) — Known safety questions and conservative development constraints.

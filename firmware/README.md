@@ -4,13 +4,15 @@
 
 [The C11 interface](core/opengenie.h) exposes ramp selection, timer snapshot arithmetic, and complete Sync frame encoding and handling. The implementation uses caller-owned buffers and fixed-width integer types. It runs without a board, heap, or device headers.
 
+The [menu model](core/menu.c) opens About from a preselected Settings row, returns to Settings on the stock back event, and snapshots the two Mini Sync labels when present. Its inputs are synthetic events. See the [static evidence and scope](../docs/offline_menu.md).
+
 Run the host checks with Python 3 and a C compiler (`cc`, or set `CC`).
 
 ```sh
 python3 -m unittest discover -s firmware/offline -v
 ```
 
-The tests compile a temporary native library and compare the C results with the Python reference model. They exercise all 256 mode bytes in the traced ramp branches, signed timer inputs around the scaling threshold, all permitted frame lengths, and state preservation on rejected frames.
+The tests compile a temporary native library and compare motion and Sync results with the Python reference model. They also exercise the Settings and About transitions and check how the display formats all 256 battery byte values.
 
 For a freestanding ARM compile check from the repository root, use Clang with ARM target support.
 
@@ -18,7 +20,7 @@ For a freestanding ARM compile check from the repository root, use Clang with AR
 (
   set -e
   genie_objects="$(mktemp -d)"
-  for source in motion sync; do
+  for source in motion sync menu; do
     clang --target=arm-none-eabi -mcpu=cortex-m3 -mthumb -std=c11 -O2 \
       -ffreestanding -Wall -Wextra -Wconversion -Werror -pedantic \
       -c "firmware/core/$source.c" -o "$genie_objects/$source.o"

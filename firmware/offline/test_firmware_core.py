@@ -42,6 +42,18 @@ class CDisplay(c.Structure):
         return DisplayFields(self.battery_raw, bytes(self.firmware_text))
 
 
+class CAbout(c.Structure):
+    _fields_ = [
+        ("show_mini_fields", c.c_bool),
+        ("battery_percent", c.c_char * 6),
+        ("firmware_text", c.c_char * 11),
+    ]
+
+
+class CMenu(c.Structure):
+    _fields_ = [("screen", c.c_int), ("about", CAbout)]
+
+
 class FirmwareCoreTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -53,6 +65,7 @@ class FirmwareCoreTest(unittest.TestCase):
             shlex.split(os.environ.get("CC", "cc")) + [
                 "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic",
                 "-fPIC", "-shared", str(core / "motion.c"), str(core / "sync.c"),
+                str(core / "menu.c"),
                 "-o", str(library),
             ],
             check=True,
@@ -74,6 +87,10 @@ class FirmwareCoreTest(unittest.TestCase):
         cls.core.genie_sync_apply.restype = c.c_int
         cls.core.genie_battery_percent.argtypes = [c.POINTER(CDisplay)]
         cls.core.genie_battery_percent.restype = c.c_uint16
+        cls.core.genie_menu_handle_event.argtypes = [
+            c.POINTER(CMenu), c.c_uint8, c.c_bool, c.c_uint8, c.POINTER(CDisplay),
+        ]
+        cls.core.genie_menu_handle_event.restype = c.c_bool
 
     def test_ramp_branches_match_reference_for_every_mode(self):
         block = bytes(range(76))
@@ -163,3 +180,56 @@ class FirmwareCoreTest(unittest.TestCase):
                 self.assertEqual(
                     self.core.genie_battery_percent(c.byref(observed)), expected.battery_percent,
                 )
+
+    def test_settings_about_transition_requires_selected_row_and_enabled_dispatch(self):
+        menu = CMenu(2)
+        fields = CDisplay()
+        dispatch = self.core.genie_menu_handle_event
+
+        for event, selected, status in ((4, True, 0), (5, False, 0), (5, True, 1), (255, True, 0)):
+            self.assertFalse(dispatch(c.byref(menu), event, selected, status, c.byref(fields)))
+            self.assertEqual(menu.screen, 2)
+
+        self.assertTrue(dispatch(c.byref(menu), 5, True, 0, c.byref(fields)))
+        self.assertEqual(menu.screen, 1)
+        self.assertFalse(menu.about.show_mini_fields)
+        self.assertFalse(dispatch(c.byref(menu), 4, False, 1, c.byref(fields)))
+        self.assertEqual(menu.screen, 1)
+        self.assertTrue(dispatch(c.byref(menu), 4, False, 0, c.byref(fields)))
+        self.assertEqual(menu.screen, 2)
+
+    def test_about_snapshots_sync_values_at_entry(self):
+        menu = CMenu(2)
+        fields = CDisplay()
+        dispatch = self.core.genie_menu_handle_event
+
+        battery = bytes.fromhex("55 aa 11 05 02 02 00 01 07")
+        text = bytes.fromhex("55 aa 37 0d 02 24 00 32 2e 38 2e 34 00 41 42 43 44")
+        self.assertEqual(self.core.genie_sync_apply(c.byref(fields), battery, len(battery)), 2)
+        self.assertEqual(self.core.genie_sync_apply(c.byref(fields), text, len(text)), 3)
+        self.assertTrue(dispatch(c.byref(menu), 5, True, 4, c.byref(fields)))
+        self.assertTrue(menu.about.show_mini_fields)
+        self.assertEqual(menu.about.battery_percent, b" 70%")
+        self.assertEqual(menu.about.firmware_text, b"2.8.4")
+
+        new_battery = encode_frame(bytes.fromhex("02 02 00 01 ff"))
+        new_text = encode_frame(b"\x02\x24\x00" + b"ABCDEFGHIJ")
+        self.assertEqual(self.core.genie_sync_apply(c.byref(fields), new_battery, len(new_battery)), 2)
+        self.assertEqual(self.core.genie_sync_apply(c.byref(fields), new_text, len(new_text)), 3)
+        self.assertEqual(menu.about.battery_percent, b" 70%")
+        self.assertEqual(menu.about.firmware_text, b"2.8.4")
+
+        self.assertTrue(dispatch(c.byref(menu), 4, False, 4, c.byref(fields)))
+        self.assertTrue(dispatch(c.byref(menu), 5, True, 4, c.byref(fields)))
+        self.assertEqual(menu.about.battery_percent, b"2550%")
+        self.assertEqual(menu.about.firmware_text, b"ABCDEFGHIJ")
+
+    def test_about_formats_minimum_width_for_all_battery_bytes(self):
+        fields = CDisplay()
+        dispatch = self.core.genie_menu_handle_event
+        for raw in range(256):
+            with self.subTest(raw=raw):
+                menu = CMenu(2)
+                fields.battery_raw = raw
+                self.assertTrue(dispatch(c.byref(menu), 5, True, 4, c.byref(fields)))
+                self.assertEqual(menu.about.battery_percent, f"{raw * 10:3d}%".encode("ascii"))

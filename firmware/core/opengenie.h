@@ -63,4 +63,34 @@ enum genie_sync_result genie_sync_apply(struct genie_display_fields *fields,
 
 uint16_t genie_battery_percent(const struct genie_display_fields *fields);
 
+enum genie_menu_screen {
+    GENIE_MENU_ABOUT = 1,
+    GENIE_MENU_SETTINGS = 2
+};
+
+enum genie_menu_event {
+    GENIE_MENU_BACK = 4,
+    GENIE_MENU_ACTIVATE = 5
+};
+
+struct genie_about_view {
+    bool show_mini_fields;
+    char battery_percent[6];
+    char firmware_text[GENIE_FIRMWARE_TEXT_SIZE + 1];
+};
+
+struct genie_menu {
+    enum genie_menu_screen screen;
+    struct genie_about_view about;
+};
+
+/*
+ * Start in GENIE_MENU_SETTINGS. about_selected represents the selected row;
+ * status is the stock byte at 0x2000a412. About values are valid on that screen.
+ * Returns true when the event changes the modeled screen.
+ */
+bool genie_menu_handle_event(struct genie_menu *menu, uint8_t event,
+                             bool about_selected, uint8_t status,
+                             const struct genie_display_fields *fields);
+
 #endif
