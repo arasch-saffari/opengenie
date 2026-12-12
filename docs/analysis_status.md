@@ -115,7 +115,7 @@ An exported-template scan found 60 candidate message IDs and payload type names 
 
 ## Flash and recovery gate
 
-No device-side recovery test was performed. No SWD programmer is available, and the stock USB updater and restoration path are not verified. The supplied application image does not contain the factory bootloader. Therefore a custom firmware build or flash is not safe to authorize. The exact pass conditions are in [recovery gate](recovery_gate.md).
+The owner reported a successful stock USB update from `2.4.x` to `2.8.4`. No failed-application recovery test is documented and no SWD programmer is available. The supplied application image does not contain the factory bootloader. The [recovery gate](recovery_gate.md) applies to producing a flashable custom image and to flashing the device.
 
 ## Local reports
 

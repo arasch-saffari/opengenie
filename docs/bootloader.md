@@ -19,7 +19,7 @@ Exact flash sectors, total capacity, bootloader bounds and whether this binary m
 
 ## 3. Custom Firmware Safety & Recovery
 
-Current status: no custom flash is authorized. The USB updater has not been tested on the physical unit. See the explicit [recovery gate](recovery_gate.md) before attempting any firmware update.
+Current status: no custom flash is authorized. The owner reported a successful stock USB update from `2.4.x` to `2.8.4` on the physical unit. Recovery from a failed application remains open. See the explicit [recovery gate](recovery_gate.md) before attempting any firmware update.
 
 - **Before flashing custom firmware via USB:** The presumed factory bootloader region is absent from `Genie_v2.8.4.bin`. Do not choose an application link address or vector layout until the actual bootloader launch path and MCU are confirmed. The reset vector resolves to recognizable startup code under the current static mapping. Verify the actual bootloader launch path separately. See [open gaps](open_gaps.md).
 - **Recovery requirement:** Do not rely on USB or SWD recovery until it has been practically verified on the actual board revision. SWD pads, pinout, protection state and usable recovery path are not yet confirmed. See [recovery gate](recovery_gate.md).

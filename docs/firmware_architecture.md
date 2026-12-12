@@ -25,7 +25,7 @@ The historical coarse entropy-window labels were based on the old `0x08020000` m
 
 ## 2. MCU / address-map hypothesis
 
-Several constants resemble STM32F2/F4 peripheral bases. This supports an MCU-family hypothesis, not an exact part identification. Confirm the chip marking and reference manual before relying on peripheral details:
+The [MCU candidate review](mcu_candidates.md) favors a firmware build for STM32F205/F207/F215/F217 based on the 120 MHz clock setup and vector layout. Compatible STM32F4 parts remain possible. The installed MCU and board revision are still open. The peripheral bases below describe the common register-map evidence.
 
 - `RCC` at `0x40023800` (with `RCC_GetClocksFreq` at `0x08021be0` using `PLLM`, `PLLN`, `PLLP` bitfields)
 - `GPIOA`–`GPIOE` at `0x40020000`–`0x40021000`

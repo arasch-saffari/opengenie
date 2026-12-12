@@ -4,7 +4,7 @@
 
 ## Current decision: no custom flash
 
-The exact MCU, physical application destination, vector layout, bootloader behavior and USB recovery procedure are not confirmed. Static evidence favors image mapping `0x08008000`, but this is not proof of the updater's programmed address. No SWD programmer is currently available, and no stock restoration has been demonstrated. See the [recovery gate](recovery_gate.md). Until it passes, do not produce a flashable custom image or write one to the device.
+The exact MCU, physical application destination, vector layout, bootloader behavior and USB recovery procedure are not confirmed. Static evidence favors image mapping `0x08008000`, but this is not proof of the updater's programmed address. The owner reported a working stock USB update. No failed-application recovery proof or SWD setup is available. See the [recovery gate](recovery_gate.md). Until it passes, do not produce a flashable custom image or write one to the device.
 
 A guessed load address, a factory-updater menu, an image that looks like raw firmware, or the assumption that an application update cannot affect the bootloader are not sufficient recovery evidence.
 

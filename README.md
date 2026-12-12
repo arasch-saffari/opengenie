@@ -1,46 +1,50 @@
 # OpenGenie
 
-OpenGenie is a reverse-engineering project for the Syrp Genie v1. The goal is to understand the factory firmware and device interfaces well enough to build replacement firmware and a companion app.
+**Open-source firmware for the original Syrp Genie**
 
-> The work is in the research stage. Static evidence now strongly supports image base `0x08008000`; the updater destination and actual board map, hardware behavior, and protocol compatibility remain unverified. Read the [analysis status](docs/analysis_status.md), [address-base comparison](docs/base_address_comparison.md), [evidence rules](docs/analysis_method.md) and [open gaps](docs/open_gaps.md) before relying on a finding.
+An independent project for the G01 camera motion controller.
 
-**Flash status: blocked.** The USB recovery path has not been demonstrated, the bootloader is not included in the supplied image, and no SWD recovery setup is available. See the [recovery gate](docs/recovery_gate.md); do not flash custom firmware while it is closed.
+[Firmware source](firmware/core) · [Run the tests](#try-it-on-your-computer) · [Roadmap](#roadmap) · [Contribute](CONTRIBUTING.md)
 
-## Repository layout
+The original Syrp Genie moves a camera through pans and linear slides for time-lapse and video. OpenGenie is an effort to keep that hardware useful and repairable. We're documenting how the factory firmware works and building a replacement that owners can inspect, build, and improve.
 
-- `docs/` — findings, evidence status, safety notes and unresolved questions.
-- `scripts/` — portable raw-image scanners and Ghidra scripts.
-- `analysis/generated/` — local, reproducible output; intentionally ignored by Git.
-- `analysis/local/` — optional Ghidra project and scratch data; intentionally ignored.
-- `firmware/` — future replacement firmware.
-- `app/` — future companion app.
-- `re/` — local reverse-engineering scratch space; ignored and never required to build the public source tree.
+The target is the original **Genie v1 (G01 / SY0030-0001)**. Genie One and Genie Mini are separate devices. The Mini is of interest as a potential wired Sync peer.
 
-## Inputs and privacy
+> **Development status:** The firmware source is available now and runs in offline tests. A stock USB update succeeded on a G01. Recovery when the application cannot start still needs verification, so there is no flashable OpenGenie release yet. See the [recovery gate](docs/recovery_gate.md).
 
-The original Syrp firmware and Manfrotto Motion app packages are proprietary research inputs. They are not distributed in this repository. Do not commit firmware `.bin` files, APK/XAPK packages, extracted app contents, Ghidra databases, or raw device dumps. Place a legally obtained firmware image in a private local path and pass it explicitly to analysis scripts.
+## What works today
 
-## Quick start
+| Area | Current status |
+| --- | --- |
+| Firmware | A portable C11 core models ramp selection, timer calculations, and complete wired Sync frames. It builds on a computer and as freestanding Cortex-M3 object files. |
+| Stock behavior | Python reference tests exercise the motion arithmetic and Sync fields. The [research notes](docs/README.md) record the underlying observations and what still needs hardware evidence. |
+| Device identification | The original G01 has been updated successfully with stock v2.8.4. The [MCU evidence](docs/mcu_candidates.md) favors the STM32F2 family. The installed part and board revision are still open. |
 
-Raw-image inventory (Python 3, no third-party packages):
+## Roadmap
+
+1. **Build out the offline firmware.** Test button events, menu navigation, settings, and display updates with simulated inputs.
+2. **Verify the hardware and recovery path.** Identify the G01 board and MCU, confirm the flash layout and bootloader handoff, and establish recovery from an application that fails to start.
+3. **Bring up the device.** Validate peripheral behavior, motor outputs, and feedback against measurements on the identified board before releasing a build for it.
+4. **Test wired Sync and explore a companion app.** Capture traffic with a compatible peer and document the operations supported by the original Genie.
+
+See the [detailed task list](TODO.md) and [open technical questions](docs/open_gaps.md).
+
+## Try it on your computer
+
+Clone this repository or use **Code → Download ZIP**. You'll need Python 3 and a C compiler.
 
 ```sh
-python3 scripts/analyze_vectors.py /path/to/Genie_v2.8.4.bin --base 0x08008000
-python3 scripts/scan_raw_candidates.py /path/to/Genie_v2.8.4.bin --base 0x08008000
+python3 -m unittest discover -s firmware/offline -v
 ```
 
-`0x08008000` is the best-supported static mapping, not proof of the updater target or physical flash map. The vector scan reports candidate entries and does not establish that the image starts there. See [analysis method](docs/analysis_method.md).
+The tests compile the C core and compare its output with the Python reference model. See the [firmware build notes](firmware/README.md) for the ARM compile check. The [analysis tools](scripts/README.md) take separately obtained stock firmware as a local input. The repository distributes OpenGenie source code. Factory firmware binaries and Android APKs are kept outside the repository.
 
-For Ghidra setup and the analysis scripts, see [`scripts/README.md`](scripts/README.md).
+## Help build OpenGenie
 
-The [reference run](docs/analysis_status.md) records the current Ghidra listing coverage and how to reproduce it. The [static data layout](docs/data_layout.md) documents the reset-time initializer and validated table candidates. The [protocol catalog](docs/protocol_catalog.md) records native app evidence and the original Genie's [wired Sync starting points](docs/protocol_catalog.md#original-genie-wired-sync).
+Contributions are welcome. A clear photo of an already-open G01's PCB, a copy of public board documentation, a test fixture, or a small documentation correction can move the project forward. You can also help with the offline firmware using only a computer.
 
-## Current status
-
-At base `0x08008000`, the reset vector resolves to startup code at file offset `0x19b54`, and the startup sequence initializes `.data`/`.bss` before application initialization. The physical updater placement, exact MCU/SRAM map, and runtime launch path still require confirmation. The [open gaps](docs/open_gaps.md#next-review-order) prioritize board identity and recovery, motor and feedback, and wired Sync.
-
-The [task list](TODO.md) groups this work by model and records the next hardware handoff.
+Start with the [contribution guide](CONTRIBUTING.md), browse the [open issues](https://github.com/arasch-saffari/opengenie/issues), or open a pull request.
 
 ## License
 
-No project license has been selected yet. Until one is added, public visibility does not grant permission to reuse the source.
+OpenGenie's original source code and documentation are available under the [MIT License](LICENSE).
