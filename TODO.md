@@ -10,7 +10,7 @@ Technischer Projektstand und Belege stehen in [Analyse-Status](docs/analysis_sta
 2. **HW-01** wartet auf Rückmeldung von Syrp Lab. Die [statische Eingrenzung](docs/mcu_candidates.md) favorisiert STM32F205/F207/F215/F217. Die konkrete MCU und Platinenrevision bleiben offen.
 3. **HW-02** bleibt für tatsächliches Flashziel und Recovery bei nicht startender App offen. Für weitere Schreiboperationen gilt der [Recovery-Gate](docs/recovery_gate.md).
 4. **HW-04** wartet auf einen kompatiblen Genie Mini. **HW-03** wartet auf Platinenidentifikation und einen geeigneten Messaufbau.
-5. **Offline** sind der Wechsel zwischen „Genie settings“ und „About“ sowie die Sync-Anzeigen in den [portablen C-Kern](firmware/README.md#portable-c-core) übernommen. Weitere Menüpfade und die Auswahlbewegung sind offen.
+5. **Offline** sind die Auswahl in „Recording mode“ und „Genie settings“, deren belegte Bildschirmwechsel und die Sync-Anzeigen im [portablen C-Kern](firmware/README.md#portable-c-core) umgesetzt. Die Bearbeitung von Einstellungen und die Abläufe innerhalb der Aufnahmemenüs sind offen.
 
 ## So wird die Liste abgearbeitet
 
@@ -42,6 +42,7 @@ Technischer Projektstand und Belege stehen in [Analyse-Status](docs/analysis_sta
 - [x] **SOL-03 – Belegte Bewegungs- und Sync-Logik offline implementieren.** Beginne nach **SOL-01** mit den Abschnitten, für die Ein- und Ausgaben überprüfbar sind. Nutze **HW-03** und **HW-04**, sobald Daten vorliegen. Liefere ausführbare, reproduzierbare Checks für die übernommenen Zustände und das lokal belegte Framing. Hardware-Treiber, Linker-Konfiguration und ein flashbares Image hängen von den Voraussetzungen in [AGENTS.md](AGENTS.md) und im [Recovery-Gate](docs/recovery_gate.md) ab. **Ergebnis/Weitergabe:** Host-Modell für Rampenfelder, Timerzustand und lokales USART2-Framing samt Batterie- und Firmwaretextfeldern. 11 Checks mit Python 3.9.6 bestanden, darunter Skaliergrenze, Prüfsummenfehler und Selector `0x0058`. HW-03 und HW-04 bleiben für Messwerte, Zeitabläufe und Gerätekompatibilität offen. [Implementierung und Testbefehl](firmware/README.md#offline-stock-model)
 - [x] **SOL-04 – Belegte Logik in einen portablen Firmware-Kern übertragen.** C11-Implementierung für Rampenfelder, Timerberechnung und vollständige Sync-Frames. 16 Host-Tests bestanden. Beide Module als generische Cortex-M3-Objekte kompiliert. [C-Kern und Testbefehle](firmware/README.md#portable-c-core)
 - [x] **SOL-05 – Menü und Anzeige mit synthetischen Eingaben prüfen.** Die Events 5 und 4 öffnen „About“ aus der vorgewählten Zeile in „Genie settings“ und führen zurück. Die Tests prüfen die Statussperre, die beim Öffnen übernommenen Sync-Werte und alle 256 Batterie-Rohwerte. Physische Tasten und LCD-Ansteuerung bleiben hardwareabhängig. [Belege und Szenarien](docs/offline_menu.md)
+- [x] **SOL-06 – Menüauswahl und weitere Bildschirmwechsel offline modellieren.** Die Events 2 und 3 bewegen die Auswahl in „Recording mode“ und „Genie settings“ ohne Umlauf. Die Tests prüfen Reihenfolge und Grenzen, Aktivierung und Rückkehr sowie Öffnen und Abbrechen der Werksreset-Warnung. [Belege und Szenarien](docs/offline_menu.md#row-selection-and-screen-routes)
 
 ## Astra · gezielte Zweitprüfung bei Bedarf
 

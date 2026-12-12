@@ -64,11 +64,19 @@ enum genie_sync_result genie_sync_apply(struct genie_display_fields *fields,
 uint16_t genie_battery_percent(const struct genie_display_fields *fields);
 
 enum genie_menu_screen {
+    GENIE_MENU_RECORDING_MODE = 0,
     GENIE_MENU_ABOUT = 1,
-    GENIE_MENU_SETTINGS = 2
+    GENIE_MENU_SETTINGS = 2,
+    GENIE_MENU_AUTO_START_SETTINGS = 5,
+    GENIE_MENU_HELP = 6,
+    GENIE_MENU_TIMELAPSE = 21,
+    GENIE_MENU_VIDEO = 22,
+    GENIE_MENU_FACTORY_RESET_WARNING = 23
 };
 
 enum genie_menu_event {
+    GENIE_MENU_PREVIOUS = 2,
+    GENIE_MENU_NEXT = 3,
     GENIE_MENU_BACK = 4,
     GENIE_MENU_ACTIVATE = 5
 };
@@ -82,15 +90,19 @@ struct genie_about_view {
 struct genie_menu {
     enum genie_menu_screen screen;
     struct genie_about_view about;
+    uint8_t selected_row;
 };
 
+/* Returns the selected row on either navigable list, or NULL. */
+const char *genie_menu_selection(const struct genie_menu *menu);
+
 /*
- * Start in GENIE_MENU_SETTINGS. about_selected represents the selected row;
- * status is the stock byte at 0x2000a412. About values are valid on that screen.
- * Returns true when the event changes the modeled screen.
+ * A zero-initialized menu starts in Recording mode. Status is the stock byte
+ * at 0x2000a412. About values are valid on that screen.
+ * Returns true when the event changes the screen or selected row.
  */
 bool genie_menu_handle_event(struct genie_menu *menu, uint8_t event,
-                             bool about_selected, uint8_t status,
+                             uint8_t status,
                              const struct genie_display_fields *fields);
 
 #endif

@@ -4,7 +4,7 @@
 
 [The C11 interface](core/opengenie.h) exposes ramp selection, timer snapshot arithmetic, and complete Sync frame encoding and handling. The implementation uses caller-owned buffers and fixed-width integer types. It runs without a board, heap, or device headers.
 
-The [menu model](core/menu.c) opens About from a preselected Settings row, returns to Settings on the stock back event, and snapshots the two Mini Sync labels when present. Its inputs are synthetic events. See the [static evidence and scope](../docs/offline_menu.md).
+The [menu model](core/menu.c) tracks selection in Recording mode and Genie settings, routes activation and back events, and snapshots the two Mini Sync labels when About opens. Initialize a `struct genie_menu` to zero to start in Recording mode. Query `genie_menu_selection` for the active row and pass synthetic events to `genie_menu_handle_event`. See the [static evidence and scope](../docs/offline_menu.md).
 
 Run the host checks with Python 3 and a C compiler (`cc`, or set `CC`).
 

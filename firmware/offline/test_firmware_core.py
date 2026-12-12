@@ -51,7 +51,7 @@ class CAbout(c.Structure):
 
 
 class CMenu(c.Structure):
-    _fields_ = [("screen", c.c_int), ("about", CAbout)]
+    _fields_ = [("screen", c.c_int), ("about", CAbout), ("selected_row", c.c_uint8)]
 
 
 class FirmwareCoreTest(unittest.TestCase):
@@ -88,9 +88,11 @@ class FirmwareCoreTest(unittest.TestCase):
         cls.core.genie_battery_percent.argtypes = [c.POINTER(CDisplay)]
         cls.core.genie_battery_percent.restype = c.c_uint16
         cls.core.genie_menu_handle_event.argtypes = [
-            c.POINTER(CMenu), c.c_uint8, c.c_bool, c.c_uint8, c.POINTER(CDisplay),
+            c.POINTER(CMenu), c.c_uint8, c.c_uint8, c.POINTER(CDisplay),
         ]
         cls.core.genie_menu_handle_event.restype = c.c_bool
+        cls.core.genie_menu_selection.argtypes = [c.POINTER(CMenu)]
+        cls.core.genie_menu_selection.restype = c.c_char_p
 
     def test_ramp_branches_match_reference_for_every_mode(self):
         block = bytes(range(76))
@@ -181,33 +183,96 @@ class FirmwareCoreTest(unittest.TestCase):
                     self.core.genie_battery_percent(c.byref(observed)), expected.battery_percent,
                 )
 
-    def test_settings_about_transition_requires_selected_row_and_enabled_dispatch(self):
-        menu = CMenu(2)
-        fields = CDisplay()
-        dispatch = self.core.genie_menu_handle_event
+    def press(self, menu, event, *, status=0, fields=None):
+        if fields is None:
+            fields = CDisplay()
+        return self.core.genie_menu_handle_event(c.byref(menu), event, status, c.byref(fields))
 
-        for event, selected, status in ((4, True, 0), (5, False, 0), (5, True, 1), (255, True, 0)):
-            self.assertFalse(dispatch(c.byref(menu), event, selected, status, c.byref(fields)))
+    def selection(self, menu):
+        return self.core.genie_menu_selection(c.byref(menu))
+
+    def test_recording_mode_paths_skip_separators_and_return_to_first_row(self):
+        for index, (label, screen) in enumerate((
+            (b"Timelapse", 21), (b"Video", 22), (b"Auto start", 5), (b"Settings", 2),
+        )):
+            with self.subTest(label=label):
+                menu = CMenu()
+                self.assertFalse(self.press(menu, 2))
+                for _ in range(index):
+                    self.assertTrue(self.press(menu, 3))
+                self.assertEqual(self.selection(menu), label)
+                if label == b"Settings":
+                    self.assertFalse(self.press(menu, 3))
+                self.assertTrue(self.press(menu, 5))
+                self.assertEqual(menu.screen, screen)
+                self.assertTrue(self.press(menu, 4))
+                self.assertEqual(menu.screen, 0)
+                self.assertEqual(self.selection(menu), b"Timelapse")
+                self.assertFalse(self.press(menu, 4))
+
+    def test_settings_selection_order_and_menu_paths(self):
+        labels = (
+            b"Help", b"About", b"Camera model", b"Auto off", b"Screen Auto Off", b"Sound",
+            b"Time", b"Units", b"Frame rate", b"Date", b"Shutter signal", b"Auto focus",
+            b"Load factory defaults",
+        )
+        menu = CMenu(2)
+        self.assertTrue(self.press(menu, 5))
+        self.assertEqual(menu.screen, 6)
+        self.assertIsNone(self.selection(menu))
+        self.assertTrue(self.press(menu, 4))
+        self.assertEqual(menu.screen, 2)
+
+        for index, label in enumerate(labels):
+            self.assertEqual(self.selection(menu), label)
+            if 1 < index < len(labels) - 1:
+                self.assertFalse(self.press(menu, 5))
+                self.assertEqual(self.selection(menu), label)
+            self.assertEqual(self.press(menu, 3), index < len(labels) - 1)
+
+        for index in range(len(labels) - 1, -1, -1):
+            self.assertEqual(self.selection(menu), labels[index])
+            self.assertEqual(self.press(menu, 2), index != 0)
+
+        for _ in range(len(labels) - 1):
+            self.press(menu, 3)
+        self.assertTrue(self.press(menu, 5))
+        self.assertEqual(menu.screen, 23)
+        self.assertFalse(self.press(menu, 5))
+        self.assertEqual(menu.screen, 23)
+        self.assertTrue(self.press(menu, 4))
+        self.assertEqual(menu.screen, 2)
+        self.assertEqual(self.selection(menu), b"Help")
+
+    def test_settings_about_transition_respects_dispatch_gate(self):
+        menu = CMenu(2)
+        self.assertFalse(self.press(menu, 3, status=1))
+        self.assertEqual(self.selection(menu), b"Help")
+        self.assertTrue(self.press(menu, 3))
+        self.assertEqual(self.selection(menu), b"About")
+        for event, status in ((5, 1), (255, 0)):
+            self.assertFalse(self.press(menu, event, status=status))
             self.assertEqual(menu.screen, 2)
 
-        self.assertTrue(dispatch(c.byref(menu), 5, True, 0, c.byref(fields)))
+        self.assertTrue(self.press(menu, 5))
         self.assertEqual(menu.screen, 1)
         self.assertFalse(menu.about.show_mini_fields)
-        self.assertFalse(dispatch(c.byref(menu), 4, False, 1, c.byref(fields)))
+        self.assertFalse(self.press(menu, 4, status=1))
         self.assertEqual(menu.screen, 1)
-        self.assertTrue(dispatch(c.byref(menu), 4, False, 0, c.byref(fields)))
+        self.assertTrue(self.press(menu, 4))
         self.assertEqual(menu.screen, 2)
+        self.assertEqual(self.selection(menu), b"Help")
 
     def test_about_snapshots_sync_values_at_entry(self):
         menu = CMenu(2)
         fields = CDisplay()
-        dispatch = self.core.genie_menu_handle_event
 
         battery = bytes.fromhex("55 aa 11 05 02 02 00 01 07")
         text = bytes.fromhex("55 aa 37 0d 02 24 00 32 2e 38 2e 34 00 41 42 43 44")
         self.assertEqual(self.core.genie_sync_apply(c.byref(fields), battery, len(battery)), 2)
         self.assertEqual(self.core.genie_sync_apply(c.byref(fields), text, len(text)), 3)
-        self.assertTrue(dispatch(c.byref(menu), 5, True, 4, c.byref(fields)))
+        self.assertTrue(self.press(menu, 3))
+        self.assertTrue(self.press(menu, 5, status=4, fields=fields))
         self.assertTrue(menu.about.show_mini_fields)
         self.assertEqual(menu.about.battery_percent, b" 70%")
         self.assertEqual(menu.about.firmware_text, b"2.8.4")
@@ -219,17 +284,18 @@ class FirmwareCoreTest(unittest.TestCase):
         self.assertEqual(menu.about.battery_percent, b" 70%")
         self.assertEqual(menu.about.firmware_text, b"2.8.4")
 
-        self.assertTrue(dispatch(c.byref(menu), 4, False, 4, c.byref(fields)))
-        self.assertTrue(dispatch(c.byref(menu), 5, True, 4, c.byref(fields)))
+        self.assertTrue(self.press(menu, 4, status=4))
+        self.assertTrue(self.press(menu, 3))
+        self.assertTrue(self.press(menu, 5, status=4, fields=fields))
         self.assertEqual(menu.about.battery_percent, b"2550%")
         self.assertEqual(menu.about.firmware_text, b"ABCDEFGHIJ")
 
     def test_about_formats_minimum_width_for_all_battery_bytes(self):
         fields = CDisplay()
-        dispatch = self.core.genie_menu_handle_event
         for raw in range(256):
             with self.subTest(raw=raw):
                 menu = CMenu(2)
                 fields.battery_raw = raw
-                self.assertTrue(dispatch(c.byref(menu), 5, True, 4, c.byref(fields)))
+                self.assertTrue(self.press(menu, 3))
+                self.assertTrue(self.press(menu, 5, status=4, fields=fields))
                 self.assertEqual(menu.about.battery_percent, f"{raw * 10:3d}%".encode("ascii"))
